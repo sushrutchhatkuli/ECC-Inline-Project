@@ -146,9 +146,38 @@ silent corruption, with a clean syndrome, forever.
 - the write completes with `BRESP = SLVERR`, so software is told;
 - the interrupt fires if enabled.
 
-A full-width 64-bit write (both halves, all bytes) needs no read at all, so it
-is the one way to recover a word that has gone uncorrectable. That asymmetry is
-intentional and documented in the register map below.
+#### Correction to this paragraph (found while building 2c)
+
+The Phase 2a version of this section claimed:
+
+> A full-width 64-bit write (both halves, all bytes) needs no read at all, so
+> it is the one way to recover a word that has gone uncorrectable.
+
+**That is impossible on a 32-bit bus, and the claim was wrong.** One AXI4-Lite
+transaction carries 32 bits of write data. There is no such thing as a
+"full-width 64-bit write" through this interface, so *every* write to the data
+window is a read-modify-write. Combined with abort-on-UE, that left a word with
+an uncorrectable error **permanently unwritable**: every attempt to repair it
+would first read it, fail to decode it, and abort. The one escape route the
+spec promised did not exist.
+
+The bug was in the specification, not in any code -- it was caught before the
+datapath was written, which is exactly what writing the spec first is for.
+
+**The fix: a staged full-word write.** Software assembles all 64 bits in two
+registers and then commits them in a single operation:
+
+```
+1. write WDATA_LO  (data bits [31:0])     -- plain register write, no RAM access
+2. write WDATA_HI  (data bits [63:32])    -- plain register write, no RAM access
+3. write WR_COMMIT = word index           -- ENCODE the 64 staged bits and STORE
+```
+
+Step 3 has all 64 data bits in hand, so it encodes and writes with **no read
+and no decode**. Nothing can abort it, which makes it the UE recovery path the
+spec intended, and it is the shortest write in the design (1 datapath cycle
+against 3 for an RMW). The asymmetry is still real and still intentional; it
+just needed three registers to express instead of a bus width we do not have.
 
 ---
 
@@ -187,7 +216,7 @@ Access types: **RW** read/write, **RO** read-only, **WO** write-only
 | `0x08` | `STATUS` | RO | Live and sticky status. See bit table below. |
 | `0x0C` | `CE_COUNT` | RO | Corrected-error count, saturating at `0xFFFFFFFF`. Cleared by `CTRL.CLR_CNT`. |
 | `0x10` | `UE_COUNT` | RO | Uncorrectable-error count, saturating. Cleared by `CTRL.CLR_CNT`. |
-| `0x14` | `ERR_ADDR` | RO | Word index of the most recent error (CE or UE). |
+| `0x14` | `ERR_ADDR` | RO | Word index of the most recent error (CE or UE). **Valid only while `STATUS.CE_STICKY` or `STATUS.UE_STICKY` is set** -- see the note under the `STATUS` table. |
 | `0x18` | `ERR_SYND` | RO | `[7:0]` syndrome of the most recent error; `[15:8]` corrected bit position (`0xFF` if none); `[16]` set if the most recent error was uncorrectable. |
 | `0x1C` | `IRQ_EN` | RW | Interrupt enables, one bit per source. |
 | `0x20` | `IRQ_STATUS` | RW1C | Pending interrupts. Write 1 to a bit to clear it. |
@@ -196,7 +225,10 @@ Access types: **RW** read/write, **RO** read-only, **WO** write-only
 | `0x2C` | `INJ_MASK_HI` | RW | XOR mask for codeword bits `[63:32]` (data high). |
 | `0x30` | `INJ_MASK_CHK` | RW | `[7:0]` XOR mask for codeword bits `[71:64]` (check bits). |
 | `0x34` | `INJ_CTRL` | WO | Writing `1` to bit 0 performs the injection. |
-| `0x38` - `0xFF` | reserved | - | Reads 0; access returns `SLVERR`. |
+| `0x38` | `WDATA_LO` | RW | Staged write data, bits `[31:0]`. Holds its value until overwritten; writing it touches no memory. |
+| `0x3C` | `WDATA_HI` | RW | Staged write data, bits `[63:32]`. Same. |
+| `0x40` | `WR_COMMIT` | WO | Writing a word index encodes `{WDATA_HI, WDATA_LO}` and stores the codeword at that index, with no read and no decode. `SLVERR` if the index is `>= MEM_DEPTH` or if `CTRL.EN` is 0. This is the uncorrectable-error recovery path. |
+| `0x44` - `0xFF` | reserved | - | Reads 0; access returns `SLVERR`. |
 
 ### `CTRL` (`0x04`)
 
@@ -215,6 +247,23 @@ Access types: **RW** read/write, **RO** read-only, **WO** write-only
 | `1` | `UE_STICKY` | RO | At least one uncorrectable error has been seen since the last `CLR_CNT`. |
 | `2` | `BUSY` | RO | A read-modify-write or injection is in progress. |
 | `31:3` | reserved | RO | Reads 0. |
+
+**The sticky bits are what make `ERR_ADDR` and `ERR_SYND` readable.**
+`ERR_ADDR` and `ERR_SYND` are *last-error* registers: they are overwritten by
+each new error and `CTRL.CLR_CNT` does **not** reset them. It deliberately does
+not, because `0` is a perfectly legal word index and an all-zero syndrome is
+the no-error encoding, so zeroing them would be indistinguishable from
+"an error at word 0". Instead their contract is positional:
+
+> `ERR_ADDR` and `ERR_SYND` describe a real error only while `CE_STICKY` or
+> `UE_STICKY` is set. With both clear, their contents are stale and must be
+> ignored.
+
+So the software sequence is: read `STATUS`, and only if a sticky bit is set
+read `ERR_ADDR` / `ERR_SYND`. This cost real debugging time in 2c -- a
+testbench diagnostic read them unconditionally and confidently reported an
+error from several tests earlier -- which is why the rule is written down here
+rather than left as a property of the implementation.
 
 ### `IRQ_EN` (`0x1C`) and `IRQ_STATUS` (`0x20`)
 

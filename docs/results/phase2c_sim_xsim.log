@@ -1,0 +1,78 @@
+
+****** xsim v2025.1 (64-bit)
+  **** SW Build 6140274 on Thu May 22 00:12:29 MDT 2025
+  **** IP Build 6138677 on Thu May 22 03:10:11 MDT 2025
+  **** SharedData Build 6139179 on Tue May 20 17:58:58 MDT 2025
+  **** Start of session at: Sat Nov 28 18:40:27 2026
+    ** Copyright 1986-2022 Xilinx, Inc. All Rights Reserved.
+    ** Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+
+source xsim.dir/tb_ecc_axil_sim/xsim_script.tcl
+# xsim {tb_ecc_axil_sim} -autoloadwcfg -runall
+Time resolution is 1 ps
+run -all
+======================================================================
+tb_ecc_axil -- Phase 2c: ECC datapath over AXI4-Lite
+======================================================================
+
+ 1. Zero-initialised memory reads clean
+    All-zeros is a valid codeword for any linear code, so an
+    untouched word must read as 0 with NO error reported.
+
+ 2. Staged full-word write, and the RAM holds exactly encode(d)
+
+ 3. Read-modify-write: each half writable, the other preserved
+
+ 4. Read-modify-write honours WSTRB at byte granularity
+
+ 5. Single-bit errors: EXHAUSTIVE over all 72 codeword bits
+    Each flip must be corrected, counted once, and reported
+    with the right syndrome and bit position.
+
+ 6. Double-bit errors are flagged uncorrectable, never repaired
+    swept 41 bit pairs
+
+ 7. RMW over an uncorrectable word ABORTS and leaves RAM intact
+    Re-encoding data recovered from a failed decode would store a
+    VALID codeword full of garbage -- a detected fault turned
+    into permanent silent corruption. The write must not happen.
+
+ 8. The staged full-word write RECOVERS an uncorrectable word
+    It performs no read, so it cannot be blocked by the very
+    error being overwritten. Without this path, rule 7 would
+    make a UE word permanently unwritable.
+
+ 9. CTRL.CORR_EN=0 detects and counts but returns raw data
+
+10. Interrupt: level-sensitive, masked by IRQ_EN, W1C to clear
+
+11. CTRL.EN gating and out-of-range accesses
+
+12. Write and verify every word in the memory
+
+13. Measured latency (AR/AW accepted -> response accepted)
+    END-TO-END, as the bus master sees it. These include the
+    AXI handshake and this BFM's own stepping, which is a fixed
+    ~3-cycle overhead on every transaction -- they are NOT the
+    datapath latency. What is attributable to the ECC datapath
+    is the DIFFERENCES between them, checked exactly below.
+      data read           : 5 cycles
+      data write (RMW)    : 6 cycles
+      staged commit write : 4 cycles
+    => datapath: staged write 1, read 2, RMW write 3 cycles.
+    The read-to-write gap IS the ECC partial-write penalty: a
+    32-bit store cannot update a 64-bit granule without first
+    reading and decoding it. The staged write skips the read,
+    which is why it is also the UE recovery path.
+
+======================================================================
+SUMMARY
+  directed checks : 2444 run, 0 failed
+  SVA violations  : 0
+  latency (end-to-end, incl. handshake): read 5, RMW write 6, staged write 4
+  latency (ECC datapath)               : read 2, RMW write 3, staged write 1
+======================================================================
+*** ALL TESTS PASSED ***
+$finish called at time : 77565 ns : File "C:/Users/sushr/DOCUME~1/INLINE~1/tb/tb_ecc_axil.sv" Line 706
+exit
+INFO: [Common 17-206] Exiting xsim at Sat Nov 28 18:40:29 2026...

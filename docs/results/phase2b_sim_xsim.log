@@ -3,7 +3,7 @@
   **** SW Build 6140274 on Thu May 22 00:12:29 MDT 2025
   **** IP Build 6138677 on Thu May 22 03:10:11 MDT 2025
   **** SharedData Build 6139179 on Tue May 20 17:58:58 MDT 2025
-  **** Start of session at: Tue Nov 10 16:08:35 2026
+  **** Start of session at: Sat Nov 28 18:40:21 2026
     ** Copyright 1986-2022 Xilinx, Inc. All Rights Reserved.
     ** Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
 
@@ -33,9 +33,12 @@ tb_axil_regs -- Phase 2b: AXI4-Lite slave + register file
 
  9. Reserved region 0x100-0x7FF returns SLVERR
 
-10. Data window 0x800-0xFFF returns SLVERR (PROVISIONAL)
-    Phase 2c implements the codeword RAM; this expectation
-    changes there. It is checked now so 2b has no silent gap.
+10. Data window 0x800-0xFFF is decoded and accepted
+    In 2b this window was tied off and returned SLVERR. 2c
+    gives it a real codeword RAM, so the same addresses now
+    respond OKAY. This test only checks that the DECODE is
+    right at both ends of the window -- the ECC behaviour
+    behind it belongs to tb_ecc_axil, which owns that job.
 
 11. IRQ_STATUS write-1-to-clear
 
@@ -55,10 +58,10 @@ tb_axil_regs -- Phase 2b: AXI4-Lite slave + register file
 
 ======================================================================
 SUMMARY
-  directed checks : 175 run, 0 failed
+  directed checks : 190 run, 0 failed
   SVA violations  : 0
 ======================================================================
 *** ALL TESTS PASSED ***
-$finish called at time : 4175 ns : File "C:/Users/sushr/DOCUME~1/INLINE~1/tb/tb_axil_regs.sv" Line 565
+$finish called at time : 4555 ns : File "C:/Users/sushr/DOCUME~1/INLINE~1/tb/tb_axil_regs.sv" Line 583
 exit
-INFO: [Common 17-206] Exiting xsim at Tue Nov 10 16:08:37 2026...
+INFO: [Common 17-206] Exiting xsim at Sat Nov 28 18:40:23 2026...

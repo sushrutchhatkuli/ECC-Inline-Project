@@ -67,6 +67,9 @@ module tb_axil_regs;
   localparam logic [11:0] A_INJ_MASK_HI  = 12'h02C;
   localparam logic [11:0] A_INJ_MASK_CHK = 12'h030;
   localparam logic [11:0] A_INJ_CTRL     = 12'h034;
+  localparam logic [11:0] A_WDATA_LO     = 12'h038;
+  localparam logic [11:0] A_WDATA_HI     = 12'h03C;
+  localparam logic [11:0] A_WR_COMMIT    = 12'h040;
 
   localparam logic [31:0] ID_VALUE = 32'hECC0_0200;
 
@@ -355,6 +358,9 @@ module tb_axil_regs;
     rd_check(A_INJ_MASK_HI,  32'h0000_0000);
     rd_check(A_INJ_MASK_CHK, 32'h0000_0000);
     rd_check(A_INJ_CTRL,     32'h0000_0000);   // write-only reads 0
+    rd_check(A_WDATA_LO,     32'h0000_0000);
+    rd_check(A_WDATA_HI,     32'h0000_0000);
+    rd_check(A_WR_COMMIT,    32'h0000_0000);   // write-only reads 0
 
     // 4. CTRL read/write, and CLR_CNT self-clearing
     phase = "4 CTRL";
@@ -382,6 +388,10 @@ module tb_axil_regs;
     rd_check(A_IRQ_EN,    32'h0000_0007);      // only 3 sources
     wr_ok(A_IRQ_EN,       32'h0000_0005);
     rd_check(A_IRQ_EN,    32'h0000_0005);
+    wr_ok(A_WDATA_LO,     32'h0F1E_2D3C);
+    rd_check(A_WDATA_LO,  32'h0F1E_2D3C);
+    wr_ok(A_WDATA_HI,     32'h4B5A_6978);
+    rd_check(A_WDATA_HI,  32'h4B5A_6978);
 
     // 6. byte strobes -- AXI4-Lite requires WSTRB support
     phase = "6 WSTRB";
@@ -413,8 +423,8 @@ module tb_axil_regs;
     // 8. reserved register offsets
     phase = "8 reserved regs";
     $display("\n 8. Reserved register offsets return SLVERR");
-    expect_slverr_rw(12'h038);
-    expect_slverr_rw(12'h03C);
+    expect_slverr_rw(12'h044);
+    expect_slverr_rw(12'h048);
     expect_slverr_rw(12'h0FC);
 
     // 9. reserved region between registers and the data window
@@ -424,13 +434,21 @@ module tb_axil_regs;
     expect_slverr_rw(12'h400);
     expect_slverr_rw(12'h7FC);
 
-    // 10. data window -- PROVISIONAL for Phase 2b only
+    // 10. data window -- live as of Phase 2c
     phase = "10 data window";
-    $display("\n10. Data window 0x800-0xFFF returns SLVERR (PROVISIONAL)");
-    $display("    Phase 2c implements the codeword RAM; this expectation");
-    $display("    changes there. It is checked now so 2b has no silent gap.");
-    expect_slverr_rw(12'h800);
-    expect_slverr_rw(12'hFFC);
+    $display("\n10. Data window 0x800-0xFFF is decoded and accepted");
+    $display("    In 2b this window was tied off and returned SLVERR. 2c");
+    $display("    gives it a real codeword RAM, so the same addresses now");
+    $display("    respond OKAY. This test only checks that the DECODE is");
+    $display("    right at both ends of the window -- the ECC behaviour");
+    $display("    behind it belongs to tb_ecc_axil, which owns that job.");
+    wr_ok(A_CTRL, 32'h0000_0003);                 // EN, CORR_EN
+    // 0x800-0xFFF is exactly MEM_DEPTH*8 = 2048 bytes, so no address inside
+    // the window is out of range: every one of them must be accepted.
+    wr_ok(12'h800, 32'hCAFE_0001);                // first word, low half
+    rd_check(12'h800, 32'hCAFE_0001);
+    wr_ok(12'hFFC, 32'hCAFE_00FF);                // last word, high half
+    rd_check(12'hFFC, 32'hCAFE_00FF);
 
     // 11. IRQ status is W1C and stays 0 with no error sources in 2b
     phase = "11 IRQ W1C";

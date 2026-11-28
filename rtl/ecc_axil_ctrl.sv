@@ -1,25 +1,76 @@
 // ---------------------------------------------------------------------------
 // ecc_axil_ctrl.sv -- AXI4-Lite ECC controller
 //
-// PHASE 2b SCOPE: AXI4-Lite front end, address decode and the complete
-// register file. The ECC datapath and codeword RAM arrive in Phase 2c.
+// PHASE 2c SCOPE: AXI4-Lite front end, register file, codeword RAM and the
+// full ECC datapath. Software-visible error injection is Phase 2d.
 //
-// What is real in 2b:
-//   - every register listed in docs/phase2_register_map.md, with correct
-//     access type (RW / RO / WO / W1C), reset values and byte strobes
-//   - address decode, including reserved-space SLVERR
-//   - the counter / sticky-status / interrupt logic, in full
+//   2b built: the bus interface, address decode and every register.
+//   2c adds:  the 72-bit codeword RAM, the Phase 1 encoder/decoder, the
+//             read path, the read-modify-write path, the staged full-word
+//             write, and wires the real error events into the counters,
+//             sticky status, last-error capture and interrupt that 2b had
+//             already built around tied-off stubs.
 //
-// What is deliberately inert in 2b:
-//   - ce_event / ue_event are tied low, because nothing can observe an error
-//     until the decoder is wired in. The counters, sticky bits, ERR_ADDR,
-//     ERR_SYND and interrupt paths around them are fully built, so Phase 2c/2d
-//     connect real events to existing logic rather than rewriting it.
-//     Synthesis will fold the counters to constants until then -- that is
-//     expected, and 2b's area number is not the Phase 2 area number.
-//   - the data window at 0x800-0xFFF answers SLVERR. This is PROVISIONAL and
-//     changes in 2c; the testbench marks that expectation as such.
-//   - INJ_CTRL accepts the trigger write and does nothing with it yet.
+// ===========================================================================
+// THE DATAPATH
+// ===========================================================================
+//
+// Reads (2 cycles):
+//     D_IDLE    issue RAM read at the word index
+//     D_DECODE  RAM data valid -> decode (combinational) -> return the
+//               addressed 32-bit half, report CE/UE
+//
+// Partial writes (3 cycles) -- a READ-MODIFY-WRITE:
+//     D_IDLE    issue RAM read
+//     D_DECODE  RAM data valid -> decode -> capture the corrected 64-bit word
+//               (or ABORT here if the decode was uncorrectable)
+//     D_ENCODE  merge the new bytes under WSTRB -> encode -> issue RAM write
+//
+// Why a write needs a read at all: the check bits are computed over all 64
+// data bits at once, which is what gives d_min = 4. There is no such thing as
+// "the check bits for the low half", so changing 32 bits means recomputing the
+// whole codeword, which means knowing the other 32 bits first. This is not an
+// artifact of this design -- it is exactly why ECC DRAM has a partial-write
+// penalty, and it is measurable from software here as the 3-cycle write
+// against the 2-cycle read.
+//
+// Why decode and encode sit in SEPARATE cycles: putting both in one cycle
+// would work functionally and save a cycle, but the critical path would become
+// RAM -> decoder -> merge -> encoder -> RAM, i.e. the sum of two parity-tree
+// traversals. Splitting them makes the path max(decode, encode) instead of
+// decode + encode, which is the right trade when Phase 2f has to report Fmax.
+//
+// ===========================================================================
+// THE TWO DANGEROUS CORNERS
+// ===========================================================================
+//
+// 1. RMW OVER CORRUPT DATA. If the decode in D_DECODE is uncorrectable, the
+//    recovered 64 bits are wrong. Encoding them would produce a VALID codeword
+//    containing garbage -- a clean syndrome over bad data, forever. That turns
+//    a detected fault into permanent silent corruption, the one outcome a
+//    memory system must never produce. So the write is ABORTED: the RAM is not
+//    touched, UE_COUNT increments, and BRESP returns SLVERR.
+//
+// 2. WHAT THAT LEAVES UNWRITABLE. Because every data-window write is an RMW
+//    (a 32-bit bus cannot carry 64 bits in one transaction), rule 1 on its own
+//    would make an uncorrectable word PERMANENTLY unwritable -- every attempt
+//    to overwrite it would abort on the very error being overwritten.
+//
+//    Hence the STAGED FULL-WORD WRITE: software loads WDATA_LO and WDATA_HI,
+//    then writes a word index to WR_COMMIT. That encodes all 64 staged bits
+//    and stores the codeword with NO read, so it always succeeds. It is the
+//    only way to recover a word that has gone uncorrectable, and the only way
+//    to write a word without paying the RMW penalty.
+//
+//    (The Phase 2a specification got this wrong -- it claimed a "full-width
+//    64-bit write" needed no read, which is impossible on a 32-bit bus. The
+//    staged path is the fix; see docs/phase2_register_map.md section 3.)
+//
+// CORR_EN interacts with this. It gates whether the READ DATA PATH returns
+// corrected or raw bytes, for detect-only operation and for Phase 5's raw-vs-
+// corrected error-rate curves. It deliberately does NOT gate the RMW, which
+// always merges into CORRECTED data -- re-encoding raw data with a known
+// correctable error in it would write that error back permanently.
 // ---------------------------------------------------------------------------
 
 module ecc_axil_ctrl #(
@@ -55,6 +106,12 @@ module ecc_axil_ctrl #(
   output logic                  irq_o
 );
 
+  import ecc_hsiao_pkg::*;
+
+  localparam int unsigned ECC_DW    = ECC_DATA_W;   // 64
+  localparam int unsigned ECC_CW    = ECC_CODE_W;   // 72
+  localparam int unsigned ADDR_BITS = $clog2(MEM_DEPTH);
+
   // -- identity -------------------------------------------------------------
   // Read first by software to confirm it is talking to this IP, and which
   // revision, before touching anything else.
@@ -75,7 +132,10 @@ module ecc_axil_ctrl #(
   localparam logic [5:0] R_INJ_MASK_HI  = 6'h0B;  // 0x2C
   localparam logic [5:0] R_INJ_MASK_CHK = 6'h0C;  // 0x30
   localparam logic [5:0] R_INJ_CTRL     = 6'h0D;  // 0x34
-  localparam logic [5:0] R_LAST         = R_INJ_CTRL;
+  localparam logic [5:0] R_WDATA_LO     = 6'h0E;  // 0x38
+  localparam logic [5:0] R_WDATA_HI     = 6'h0F;  // 0x3C
+  localparam logic [5:0] R_WR_COMMIT    = 6'h10;  // 0x40
+  localparam logic [5:0] R_LAST         = R_WR_COMMIT;
 
   localparam int unsigned IRQ_W = 3;
 
@@ -130,6 +190,15 @@ module ecc_axil_ctrl #(
   wire               reg_bad  = sel_reg && (reg_idx > R_LAST);
   wire               rsvd     = (!sel_data && !sel_reg) || reg_bad;
 
+  // Word index and half select inside the data window. req_addr is held stable
+  // by axil_slave for the whole transaction, so none of this needs latching.
+  wire [ADDR_W-2:0]     data_off = req_addr[ADDR_W-2:0];
+  wire [ADDR_BITS-1:0]  word_idx = req_addr[3 +: ADDR_BITS];
+  wire                  half     = req_addr[2];
+  // Compare the byte offset rather than slicing the unused high bits, so this
+  // still works when MEM_DEPTH does not fill the window.
+  wire                  data_oor = (data_off >= (ADDR_W-1)'(MEM_DEPTH * 8));
+
   // -- control / status storage ---------------------------------------------
   logic              ctrl_en;        // CTRL[0]
   logic              ctrl_corr_en;   // CTRL[1]
@@ -146,23 +215,86 @@ module ecc_axil_ctrl #(
 
   logic [31:0]       inj_addr, inj_mask_lo, inj_mask_hi;
   logic [7:0]        inj_mask_chk;
+  logic [31:0]       wdata_lo, wdata_hi;
 
-  // Error events. Tied low in Phase 2b -- see the header. Phase 2c/2d drive
-  // these from the decoder; everything downstream is already built.
-  logic              ce_event, ue_event;
-  logic [7:0]        ev_synd, ev_pos;
-  logic [31:0]       ev_addr;
-  assign ce_event = 1'b0;
-  assign ue_event = 1'b0;
-  assign ev_synd  = '0;
-  assign ev_pos   = '0;
-  assign ev_addr  = '0;
+  // -- codeword RAM ---------------------------------------------------------
+  logic                 ram_en, ram_we;
+  logic [ADDR_BITS-1:0] ram_addr;
+  logic [ECC_CW-1:0]    ram_wdata, ram_rdata;
 
-  wire busy = 1'b0;   // no multi-cycle operation exists yet (2c adds RMW)
+  ecc_ram #(
+    .WIDTH (ECC_CW),
+    .DEPTH (MEM_DEPTH)
+  ) u_ram (
+    .clk   (clk),
+    .en    (ram_en),
+    .we    (ram_we),
+    .addr  (ram_addr),
+    .wdata (ram_wdata),
+    .rdata (ram_rdata)
+  );
 
-  // -- register write helpers -----------------------------------------------
-  // AXI4-Lite mandates WSTRB support, so a write merges per byte lane rather
-  // than replacing the whole word.
+  // -- ECC core (Phase 1, verified exhaustively) ----------------------------
+  logic [ECC_DW-1:0] dec_data;
+  logic [ECC_CHK_W-1:0] dec_synd;
+  logic              dec_det, dec_ce, dec_ue;
+  logic [ECC_CW-1:0] dec_pos_vec;
+
+  secded_decoder u_dec (
+    .code_i              (ram_rdata),
+    .data_o              (dec_data),
+    .syndrome_o          (dec_synd),
+    .err_detected_o      (dec_det),
+    .err_corrected_o     (dec_ce),
+    .err_uncorrectable_o (dec_ue),
+    .err_pos_o           (dec_pos_vec)
+  );
+
+  logic [ECC_DW-1:0] enc_data_in;
+  logic [ECC_CW-1:0] enc_code_out;
+
+  secded_encoder u_enc (
+    .data_i (enc_data_in),
+    .chk_o  (),
+    .code_o (enc_code_out)
+  );
+
+  // One-hot corrected position -> bit index, for ERR_SYND[15:8]. Only feeds a
+  // reporting register, never the data path, so the priority encoder it infers
+  // is off the critical path.
+  function automatic logic [7:0] onehot_to_idx(input logic [ECC_CW-1:0] v);
+    logic [7:0] idx;
+    idx = 8'hFF;
+    for (int unsigned i = 0; i < ECC_CW; i++) begin
+      if (v[i] && (idx == 8'hFF)) idx = i[7:0];
+    end
+    return idx;
+  endfunction
+
+  // -- datapath FSM ---------------------------------------------------------
+  typedef enum logic [1:0] {
+    D_IDLE,    // ready; a data access issues its RAM read from here
+    D_DECODE,  // RAM data valid, decoder output valid
+    D_ENCODE   // merged word being encoded and written back
+  } dstate_e;
+
+  dstate_e dstate;
+
+  logic [ECC_DW-1:0] rmw_base_q;   // corrected 64-bit word captured in D_DECODE
+
+  // A data access that is actually allowed to reach the RAM.
+  wire data_refuse = sel_data && (!ctrl_en || data_oor);
+  wire data_go     = req_valid && sel_data && !data_refuse;
+  wire data_start  = data_go && (dstate == D_IDLE);
+
+  // Staged full-word write: a register write to WR_COMMIT. The word index is
+  // the value written.
+  wire reg_wr        = req_valid && req_write && sel_reg && !reg_bad;
+  wire commit_req    = reg_wr && (reg_idx == R_WR_COMMIT);
+  wire commit_oor    = commit_req && (req_wdata >= MEM_DEPTH);
+  wire commit_go     = commit_req && !commit_oor && ctrl_en;
+
+  // Merge the incoming bytes into the addressed half of the corrected word.
   function automatic logic [31:0] wr_merge(
       input logic [31:0] old_val,
       input logic [31:0] new_val,
@@ -174,7 +306,62 @@ module ecc_axil_ctrl #(
     return r;
   endfunction
 
-  wire reg_wr = req_valid && req_write && sel_reg && !reg_bad;
+  logic [ECC_DW-1:0] merged_word;
+  always_comb begin
+    merged_word = rmw_base_q;
+    if (half) merged_word[63:32] = wr_merge(rmw_base_q[63:32], req_wdata, req_wstrb);
+    else      merged_word[31:0]  = wr_merge(rmw_base_q[31:0],  req_wdata, req_wstrb);
+  end
+
+  // Encoder input: staged full word on a commit, merged RMW word otherwise.
+  assign enc_data_in = commit_go ? {wdata_hi, wdata_lo} : merged_word;
+
+  // RAM port. Only one transaction is ever in flight (the AXI front end is
+  // depth 1), so no arbitration is needed between these sources.
+  assign ram_en    = data_start || (dstate == D_ENCODE) || commit_go;
+  assign ram_we    = (dstate == D_ENCODE) || commit_go;
+  assign ram_addr  = commit_go ? req_wdata[ADDR_BITS-1:0] : word_idx;
+  assign ram_wdata = enc_code_out;
+
+  always_ff @(posedge clk) begin
+    if (!rst_n) begin
+      dstate     <= D_IDLE;
+      rmw_base_q <= '0;
+    end else begin
+      case (dstate)
+        D_IDLE: begin
+          if (data_start) dstate <= D_DECODE;
+        end
+
+        D_DECODE: begin
+          // Always capture the CORRECTED word: an RMW must never re-encode raw
+          // data, or a correctable error would be written back permanently.
+          rmw_base_q <= dec_data;
+          if (!req_write)     dstate <= D_IDLE;    // read retires here
+          else if (dec_ue)    dstate <= D_IDLE;    // RMW aborts here
+          else                dstate <= D_ENCODE;
+        end
+
+        D_ENCODE: dstate <= D_IDLE;
+
+        default:  dstate <= D_IDLE;
+      endcase
+    end
+  end
+
+  // -- error events ---------------------------------------------------------
+  // D_DECODE lasts exactly one cycle per access, so these are single-cycle
+  // pulses and the counters cannot double-count. Injection (Phase 2d)
+  // deliberately will NOT raise them: it is a fault-insertion tool, and the
+  // counters must only reflect what the decoder actually observed on a real
+  // access.
+  wire                 ce_event = (dstate == D_DECODE) && req_valid && dec_ce;
+  wire                 ue_event = (dstate == D_DECODE) && req_valid && dec_ue;
+  wire [7:0]           ev_synd  = dec_synd;
+  wire [7:0]           ev_pos   = onehot_to_idx(dec_pos_vec);
+  wire [31:0]          ev_addr  = {{(32-ADDR_BITS){1'b0}}, word_idx};
+
+  // -- register write helpers -----------------------------------------------
   wire [31:0] merged_ctrl     = wr_merge({29'b0, clr_cnt, ctrl_corr_en, ctrl_en},
                                          req_wdata, req_wstrb);
   wire [31:0] merged_irq_en   = wr_merge({{(32-IRQ_W){1'b0}}, irq_en},
@@ -184,6 +371,9 @@ module ecc_axil_ctrl #(
   wire [31:0] merged_inj_hi   = wr_merge(inj_mask_hi,  req_wdata, req_wstrb);
   wire [31:0] merged_inj_chk  = wr_merge({24'b0, inj_mask_chk},
                                          req_wdata, req_wstrb);
+  wire [31:0] merged_wd_lo    = wr_merge(wdata_lo,     req_wdata, req_wstrb);
+  wire [31:0] merged_wd_hi    = wr_merge(wdata_hi,     req_wdata, req_wstrb);
+
   // W1C: a 1 written to a bit clears it. Only lane 0 carries IRQ bits.
   wire [IRQ_W-1:0] irq_w1c = (req_wstrb[0] ? req_wdata[IRQ_W-1:0]
                                            : {IRQ_W{1'b0}});
@@ -222,6 +412,8 @@ module ecc_axil_ctrl #(
       inj_mask_lo  <= '0;
       inj_mask_hi  <= '0;
       inj_mask_chk <= '0;
+      wdata_lo     <= '0;
+      wdata_hi     <= '0;
     end else begin
       clr_cnt <= 1'b0;             // self-clearing: it is a pulse, not state
 
@@ -240,6 +432,9 @@ module ecc_axil_ctrl #(
           R_INJ_MASK_HI:  inj_mask_hi  <= merged_inj_hi;
           R_INJ_MASK_CHK: inj_mask_chk <= merged_inj_chk[7:0];
           R_INJ_CTRL:     ;          // trigger consumed in Phase 2d
+          R_WDATA_LO:     wdata_lo     <= merged_wd_lo;
+          R_WDATA_HI:     wdata_hi     <= merged_wd_hi;
+          R_WR_COMMIT:    ;          // acts on the RAM, stores nothing
           default:        ;          // RO registers ignore writes (BRESP OKAY)
         endcase
       end
@@ -285,6 +480,8 @@ module ecc_axil_ctrl #(
   end
 
   // -- read mux -------------------------------------------------------------
+  wire busy = (dstate != D_IDLE);
+
   logic [31:0] reg_rdata;
   always_comb begin
     reg_rdata = '0;
@@ -303,23 +500,42 @@ module ecc_axil_ctrl #(
       R_INJ_MASK_HI:  reg_rdata = inj_mask_hi;
       R_INJ_MASK_CHK: reg_rdata = {24'b0, inj_mask_chk};
       R_INJ_CTRL:     reg_rdata = '0;             // write-only
+      R_WDATA_LO:     reg_rdata = wdata_lo;
+      R_WDATA_HI:     reg_rdata = wdata_hi;
+      R_WR_COMMIT:    reg_rdata = '0;             // write-only
       default:        reg_rdata = '0;
     endcase
   end
 
-  // -- response ------------------------------------------------------------
-  // Every Phase 2b access is a register access and completes in one cycle.
-  // Phase 2c replaces this with a datapath FSM that can hold req_done low for
-  // several cycles; axil_slave already supports that, so only this line and
-  // the data-window branch below change.
-  assign req_done  = req_valid;
-  assign req_rdata = sel_reg ? reg_rdata : 32'h0;
+  // Read data path. CORR_EN picks corrected or raw bytes; it gates only this
+  // mux, never the RMW (see the header).
+  wire [ECC_DW-1:0] rd_word    = ctrl_corr_en ? dec_data : ram_rdata[ECC_DW-1:0];
+  wire [31:0]       data_rdata = half ? rd_word[63:32] : rd_word[31:0];
 
-  // SLVERR on reserved space, and -- provisionally, until Phase 2c -- on the
-  // data window. Writes to read-only registers are NOT an error: they are
-  // silently ignored and answered OKAY, which is the usual convention for a
-  // masked field write.
-  assign req_err = rsvd | sel_data;
+  assign req_rdata = sel_reg ? reg_rdata : data_rdata;
+
+  // -- response ------------------------------------------------------------
+  // Register accesses, reserved space and refused data accesses all retire in
+  // one cycle. A data access retires out of the datapath FSM: a read in
+  // D_DECODE, a write in D_ENCODE, or in D_DECODE if it aborted on a UE.
+  wire data_done = ((dstate == D_DECODE) && (!req_write || dec_ue))
+                 || (dstate == D_ENCODE);
+
+  assign req_done = req_valid && (rsvd || sel_reg || data_refuse || data_done);
+
+  // SLVERR is raised for:
+  //   - reserved address space (a software bug worth flagging)
+  //   - a data access while disabled, or past the end of the memory
+  //   - a WR_COMMIT whose word index is out of range
+  //   - any uncorrectable error, on a read as well as a write. On a read the
+  //     uncorrected bytes are still returned in RDATA, so software gets both
+  //     the data and the warning that it cannot be trusted; returning OKAY
+  //     over known-bad data would be the silent-corruption failure mode.
+  // Writes to read-only registers are NOT errors: they are ignored and
+  // answered OKAY, the usual convention for a masked field write.
+  assign req_err = rsvd || data_refuse || commit_oor
+                   || (commit_req && !ctrl_en)
+                   || ((dstate == D_DECODE) && dec_ue);
 
   // -- interrupt ------------------------------------------------------------
   // Level-sensitive, not a pulse: a pulse can be missed by a slow interrupt
@@ -327,11 +543,12 @@ module ecc_axil_ctrl #(
   // make the handler's read-act-clear sequence race-free.
   assign irq_o = |(irq_status & irq_en);
 
-  // -- intentionally unused in Phase 2b -------------------------------------
+  // -- intentionally unused -------------------------------------------------
   // AWPROT/ARPROT are accepted and ignored: this block has no privilege or
-  // security model, so there is nothing to enforce. MEM_DEPTH sizes the RAM
-  // that Phase 2c adds. ctrl_en and ctrl_corr_en are stored and readable now
-  // and gate the datapath in 2c.
-  wire _unused = &{1'b0, s_axi_awprot, s_axi_arprot, 1'b0};
+  // security model, so there is nothing to enforce. dec_det is implied by
+  // dec_ce | dec_ue, which is asserted inside secded_decoder. The injection
+  // registers are stored and readable now; Phase 2d wires them to the RAM.
+  wire _unused = &{1'b0, s_axi_awprot, s_axi_arprot, dec_det,
+                   inj_addr, inj_mask_lo, inj_mask_hi, inj_mask_chk, 1'b0};
 
 endmodule : ecc_axil_ctrl
