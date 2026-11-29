@@ -8,6 +8,7 @@
 #   sim/run_xsim.sh axil            # Phase 2b AXI4-Lite slave + registers
 #   sim/run_xsim.sh ecc             # Phase 2c ECC datapath over the bus
 #   sim/run_xsim.sh inj             # Phase 2d error injection + campaign
+#   sim/run_xsim.sh bchenc          # Phase 3c BCH parallel encoder
 #   sim/run_xsim.sh all             # every target, stops at the first failure
 #   sim/run_xsim.sh secded --wave   # elaborate with full debug for waveforms
 #
@@ -41,7 +42,7 @@ VIVADO_HOME="${VIVADO_HOME:-/c/Xilinx/2025.1/Vivado}"
 # --- target table ------------------------------------------------------------
 # Each target names its top module, its source list and any data files that
 # must be staged next to the simulation.
-TARGETS="secded axil ecc inj"
+TARGETS="secded axil ecc inj bchenc"
 
 target_top() {
   case "$1" in
@@ -49,6 +50,7 @@ target_top() {
     axil)   echo "tb_axil_regs" ;;
     ecc)    echo "tb_ecc_axil" ;;
     inj)    echo "tb_ecc_inj" ;;
+    bchenc) echo "tb_bch_enc" ;;
     *)      echo "" ;;
   esac
 }
@@ -67,6 +69,9 @@ target_sources() {
     inj)
       echo "rtl/ecc_hsiao_pkg.sv rtl/secded_encoder.sv rtl/secded_decoder.sv rtl/ecc_ram.sv rtl/axil_slave.sv rtl/ecc_axil_ctrl.sv tb/tb_ecc_inj.sv"
       ;;
+    bchenc)
+      echo "rtl/ecc_bch_pkg.sv rtl/bch_encoder.sv tb/tb_bch_enc.sv"
+      ;;
   esac
 }
 
@@ -76,6 +81,7 @@ target_data() {
     axil)   echo "" ;;
 ecc)    echo "" ;;
     inj)    echo "" ;;
+    bchenc) echo "tb/vectors/bch_t2_vectors.txt tb/vectors/bch_t4_vectors.txt" ;;
   esac
 }
 
@@ -109,6 +115,7 @@ export PATH="$VIVADO_HOME/bin:$PATH"
 # passes or fails.
 echo "== regenerating generated sources from the golden model =="
 python "$REPO/model/gen_rtl.py"
+python "$REPO/model/gen_bch_rtl.py"
 
 # --- 8.3 short form of the repo, for the batch wrappers ----------------------
 SHORT="$(cygpath -u "$(cygpath -w -s "$REPO")")"

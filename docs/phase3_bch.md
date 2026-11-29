@@ -240,9 +240,49 @@ field/encoder checks):
   No bounded-distance decoder can promise perfect detection beyond its radius,
   so the model measures the split instead of overclaiming.
 
-## 7. What comes next (Phase 3c+, not yet built)
+## 7. The RTL encoder (Phase 3c)
 
-RTL, model-checked at every step: a length-`r` LFSR encoder (3c), then the
-decoder datapath -- parallel syndrome trees, a Berlekamp-Massey unit and a
-Chien search array (3d) -- then area/Fmax on Artix-7. The golden model above is
-the reference every one of those will be checked against.
+The textbook BCH encoder is a length-`r` LFSR that shifts the message through and
+leaves `r(x) = m(x) x^r mod g(x)` in its registers after `k` cycles. That is
+area-minimal but serial. Here the 64-bit word arrives in parallel, so -- exactly
+as in Phase 1 -- the LFSR is **unrolled** into combinational XOR trees. Because
+the remainder is GF(2)-linear,
+
+```
+r(x) = ( sum_j data[j] x^(r+j) ) mod g(x)
+     = XOR over set data bits j of ( x^(r+j) mod g(x) )
+```
+
+each data bit `j` contributes a fixed `r`-bit pattern `x^(r+j) mod g`, and the
+parity is the XOR of the contributions of the set bits. Transposed, each parity
+bit is one XOR tree -- structurally identical to the Hsiao encoder, with a
+different, `g`-derived matrix.
+
+`rtl/bch_encoder.sv` is parameterized by the generator polynomial `G` alone and
+derives those contributions from it at elaboration (`x^(r+j) mod g`), so the
+code's definition lives in exactly one number, emitted from the golden model
+into `rtl/ecc_bch_pkg.sv`. The serial LFSR remains the area-minimal alternative
+(k-cycle latency); choosing between them is a Phase 5 knob.
+
+### What Phase 3c verifies
+
+`bash sim/run_xsim.sh bchenc` -- 20532 checks, 0 failures, both `t = 2` and
+`t = 4`:
+
+- **golden-model vectors** (2067 per code) from `model/bch.py`, the source of
+  truth;
+- an **independent in-TB reference** by GF(2) long division -- a different
+  formulation from the encoder's unrolled-contribution XOR trees, so agreement
+  rules out a shared bug;
+- **systematic layout** (data in the high bits, parity in the low `r`) for every
+  single-bit word plus corners and random data;
+- **GF(2)-linearity** `encode(a^b) == encode(a) ^ encode(b)`.
+
+`model/test_gen_bch_rtl.py` guards against the generated package or vectors
+drifting from the model.
+
+## 8. What comes next (Phase 3d+, not yet built)
+
+The decoder in RTL, model-checked at every step: parallel syndrome trees, a
+Berlekamp-Massey unit and a Chien search array, then area/Fmax on Artix-7. The
+golden model above is the reference every one of those will be checked against.

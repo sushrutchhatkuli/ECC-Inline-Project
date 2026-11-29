@@ -1,0 +1,32 @@
+
+****** xsim v2025.1 (64-bit)
+  **** SW Build 6140274 on Thu May 22 00:12:29 MDT 2025
+  **** IP Build 6138677 on Thu May 22 03:10:11 MDT 2025
+  **** SharedData Build 6139179 on Tue May 20 17:58:58 MDT 2025
+  **** Start of session at: Sun Nov 29 12:10:33 2026
+    ** Copyright 1986-2022 Xilinx, Inc. All Rights Reserved.
+    ** Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+
+source xsim.dir/tb_bch_enc_sim/xsim_script.tcl
+# xsim {tb_bch_enc_sim} -autoloadwcfg -runall
+Time resolution is 1 ps
+run -all
+======================================================================
+tb_bch_enc -- Phase 3c: parallel BCH encoder (t=2 and t=4)
+======================================================================
+
+1. Golden-model vectors and independent long-division reference
+    replayed t2: 2067 vectors, t4: 2067 vectors
+
+2. Systematic layout (data in high bits, parity in low)
+
+3. GF(2)-linearity: encode(a^b) == encode(a) ^ encode(b)
+
+======================================================================
+SUMMARY
+  directed checks : 20532 run, 0 failed
+======================================================================
+*** ALL TESTS PASSED ***
+$finish called at time : 20266 ns : File "C:/Users/sushr/DOCUME~1/INLINE~1/tb/tb_bch_enc.sv" Line 190
+exit
+INFO: [Common 17-206] Exiting xsim at Sun Nov 29 12:10:36 2026...
