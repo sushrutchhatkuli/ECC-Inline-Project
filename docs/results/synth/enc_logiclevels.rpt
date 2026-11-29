@@ -1,0 +1,29 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2025.1 (win64) Build 6140274 Thu May 22 00:12:29 MDT 2025
+| Date         : Sun Nov 29 11:39:25 2026
+| Host         : Sushrut running 64-bit major release  (build 9200)
+| Command      : report_design_analysis -logic_level_distribution -of_timing_paths [get_timing_paths -max_paths 1000 -slack_lesser_than 1e9] -file logiclevels.rpt
+| Design       : secded_encoder
+| Device       : xc7a35t
+| Design State : Synthesized
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Report Design Analysis
+
+Table of Contents
+-----------------
+1. Logic Level Distribution
+
+1. Logic Level Distribution
+---------------------------
+
++-----------------+-------------+----+----+
+| End Point Clock | Requirement |  0 |  2 |
++-----------------+-------------+----+----+
+| vclk            | 10.000ns    | 64 | 16 |
++-----------------+-------------+----+----+
+* Columns represent the logic levels per end point clock
+** Distribution is for top worst 80 paths
+
+

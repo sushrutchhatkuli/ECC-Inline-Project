@@ -31,7 +31,7 @@ this repo is ultimately about that distinction.
 | phase | architecture | status |
 |---|---|---|
 | **1** | **Hsiao SEC-DED (72,64)** — correct 1 bit, detect 2. DRAM-class. | **complete** |
-| 2 | AXI4-Lite slave wrapper: register map, error counters, UE interrupt. Artix-7 Fmax + area. | in progress — [2a spec](docs/phase2_register_map.md), 2b slave + 2c ECC datapath + 2d injection done; synthesis pending |
+| 2 | AXI4-Lite slave wrapper: register map, error counters, UE interrupt. Artix-7 Fmax + area. | in progress — slave + ECC datapath + injection + Artix-7 synthesis done (**131.6 MHz**, 662 LUT / 265 FF / 1 BRAM); Phase 2 report pending |
 | 3 | BCH multi-bit corrector — GF(2^m), syndromes, Berlekamp-Massey, Chien search. `t=2`, `t=4`. | planned |
 | 4 | UVM environment: constrained-random data and error injection, scoreboard, functional coverage, SVA. | planned |
 | 5 | Characterisation: BER sweeps, latency, throughput, Fmax, correction-strength vs. area. | planned |
@@ -63,8 +63,12 @@ always detected but **miscorrected 56.28%** of the time, and **0.8157%** of
 the syndrome is zero). Both are what `d_min = 4` means, and both are the
 quantified motivation for the BCH decoder in Phase 3.
 
-Area and Fmax are **not** measured yet — no synthesis has been run. That is a
-Phase 2 deliverable.
+Area and Fmax for the standalone encoder are now measured (Phase 2f): **41
+LUTs, 0 FFs, 2 logic levels** on Artix-7 `xc7a35tcsg324-1`, confirming this
+estimate (the 2 logic levels exactly; the LUT count comes in a little under
+the LUT6 estimate because synthesis shares XOR sub-terms between the eight
+check-bit equations). See the [Phase 2 progress](#phase-2-progress--axi4-lite-ecc-controller)
+section below.
 
 ---
 
@@ -80,7 +84,7 @@ Built incrementally, one sub-phase at a time. Spec and register map:
 | 2c | Codeword RAM + datapath FSM driving the Phase 1 core; the data window becomes real protected memory. | complete |
 | 2d | Software-visible error injection through the `INJ_*` registers, plus the counter / status / interrupt verification campaign. | complete |
 | 2e | (folded into 2d — the interrupt and counter paths were live from 2c, so they are verified alongside injection.) | done |
-| 2f | Artix-7 synthesis: real Fmax and LUT/FF, wrapper and ECC core. | planned |
+| 2f | Artix-7 synthesis: real Fmax and LUT/FF, wrapper and ECC core. | complete — [report](docs/results/phase2f_synthesis.md) |
 | 2g | Consolidated Phase 2 report. | planned |
 
 ### Results so far
@@ -119,7 +123,25 @@ when a real read decodes it. The 2d campaign proves injection equals the
 backdoor corruption 2c used, that reads count per access rather than per fault,
 and that the counters saturate rather than wrap.
 
-Area and Fmax are still **not** measured; synthesis is sub-phase 2f.
+### Synthesis (Phase 2f, Artix-7 `xc7a35tcsg324-1`, speed grade -1)
+
+Out-of-context, honest numbers. Full write-up:
+[`docs/results/phase2f_synthesis.md`](docs/results/phase2f_synthesis.md).
+
+| block | LUTs | FFs | BRAM | timing |
+|---|---|---|---|---|
+| `secded_encoder` (combinational) | 41 | 0 | 0 | 2 logic levels |
+| `secded_decoder` (combinational) | 224 | 0 | 0 | 5 logic levels |
+| `ecc_axil_ctrl` (placed + routed) | **662** | **265** | **1** | **Fmax 131.6 MHz** |
+
+The encoder matches Phase 1's analytic estimate (2 logic levels exactly; 41
+LUTs, a little under the ~48 LUT6 estimate because synthesis shares XOR
+sub-terms across the eight check-bit equations). The 256x72 codeword RAM
+inferred into exactly one 36 Kb block RAM, as Phase 2a predicted. The full
+controller's Fmax is **post-route** (real routing delay included), and the
+critical path is the read-modify-write re-encode — address select -> WSTRB
+merge -> encoder -> RAM write port — which is the ECC partial-write penalty
+made physical, exactly the long pole the architecture discussion predicted.
 
 ---
 
@@ -163,8 +185,11 @@ model/    Python golden reference - the source of truth
           test_gen_rtl.py      fails if generated files drift from the model
 sim/      run scripts
           run_xsim.sh          compile + run under Vivado XSim
+          synth_vivado.sh      out-of-context Artix-7 synthesis + place/route
+          synth/synth.tcl      the Vivado synthesis/implementation script
 docs/     phase1_secded.md     design rationale and coding theory
           phase2_register_map.md  AXI4-Lite spec, register map, RMW analysis
+          results/phase2f_synthesis.md  Artix-7 Fmax and area report
           h_matrix.md          human-readable H (GENERATED)
           results/             per-phase reports and raw logs
 ```
@@ -212,6 +237,12 @@ injection campaign. Override the Vivado location if yours differs:
 
 ```bash
 VIVADO_HOME=/c/Xilinx/2025.1/Vivado bash sim/run_xsim.sh all
+```
+
+Synthesis and place/route for the Artix-7 numbers:
+
+```bash
+bash sim/synth_vivado.sh all
 ```
 
 ### One Windows gotcha

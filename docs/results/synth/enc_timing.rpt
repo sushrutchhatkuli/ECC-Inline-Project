@@ -1,0 +1,673 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+---------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2025.1 (win64) Build 6140274 Thu May 22 00:12:29 MDT 2025
+| Date         : Sun Nov 29 11:39:25 2026
+| Host         : Sushrut running 64-bit major release  (build 9200)
+| Command      : report_timing -from [all_inputs] -to [all_outputs] -max_paths 16 -path_type full_clock_expanded -file timing.rpt
+| Design       : secded_encoder
+| Device       : 7a35t-csg324
+| Speed File   : -1  PRODUCTION 1.23 2018-06-13
+| Design State : Synthesized
+---------------------------------------------------------------------------------------------------------------------------------------------
+
+Timing Report
+
+Slack (MET) :             6.659ns  (required time - arrival time)
+  Source:                 data_i[49]
+                            (input port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            chk_o[4]
+                            (output port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             vclk
+  Path Type:              Max at Slow Process Corner
+  Requirement:            10.000ns  (vclk rise@10.000ns - vclk rise@0.000ns)
+  Data Path Delay:        3.316ns  (logic 0.248ns (7.479%)  route 3.068ns (92.521%))
+  Logic Levels:           2  (LUT2=1 LUT6=1)
+  Input Delay:            0.000ns
+  Output Delay:           0.000ns
+  Clock Uncertainty:      0.025ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock vclk rise edge)       0.000     0.000 r  
+                         ideal clock network latency
+                                                      0.000     0.000    
+                         input delay                  0.000     0.000    
+                                                      0.000     0.000 r  data_i[49] (IN)
+                         net (fo=1, unset)            0.973     0.973    data_i[49]
+                         LUT2 (Prop_lut2_I1_O)        0.124     1.097 r  code_o[71]_INST_0_i_2/O
+                         net (fo=2, unplaced)         1.122     2.219    code_o[71]_INST_0_i_2_n_0
+                         LUT6 (Prop_lut6_I1_O)        0.124     2.343 r  code_o[68]_INST_0/O
+                         net (fo=0)                   0.973     3.316    code_o[68]
+                                                                      r  chk_o[4] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock vclk rise edge)      10.000    10.000 r  
+                         ideal clock network latency
+                                                      0.000    10.000    
+                         clock pessimism              0.000    10.000    
+                         clock uncertainty           -0.025     9.975    
+                         output delay                -0.000     9.975    
+  -------------------------------------------------------------------
+                         required time                          9.975    
+                         arrival time                          -3.316    
+  -------------------------------------------------------------------
+                         slack                                  6.659    
+
+Slack (MET) :             6.659ns  (required time - arrival time)
+  Source:                 data_i[49]
+                            (input port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            chk_o[7]
+                            (output port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             vclk
+  Path Type:              Max at Slow Process Corner
+  Requirement:            10.000ns  (vclk rise@10.000ns - vclk rise@0.000ns)
+  Data Path Delay:        3.316ns  (logic 0.248ns (7.479%)  route 3.068ns (92.521%))
+  Logic Levels:           2  (LUT2=1 LUT6=1)
+  Input Delay:            0.000ns
+  Output Delay:           0.000ns
+  Clock Uncertainty:      0.025ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock vclk rise edge)       0.000     0.000 r  
+                         ideal clock network latency
+                                                      0.000     0.000    
+                         input delay                  0.000     0.000    
+                                                      0.000     0.000 r  data_i[49] (IN)
+                         net (fo=1, unset)            0.973     0.973    data_i[49]
+                         LUT2 (Prop_lut2_I1_O)        0.124     1.097 r  code_o[71]_INST_0_i_2/O
+                         net (fo=2, unplaced)         1.122     2.219    code_o[71]_INST_0_i_2_n_0
+                         LUT6 (Prop_lut6_I1_O)        0.124     2.343 r  code_o[71]_INST_0/O
+                         net (fo=0)                   0.973     3.316    code_o[71]
+                                                                      r  chk_o[7] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock vclk rise edge)      10.000    10.000 r  
+                         ideal clock network latency
+                                                      0.000    10.000    
+                         clock pessimism              0.000    10.000    
+                         clock uncertainty           -0.025     9.975    
+                         output delay                -0.000     9.975    
+  -------------------------------------------------------------------
+                         required time                          9.975    
+                         arrival time                          -3.316    
+  -------------------------------------------------------------------
+                         slack                                  6.659    
+
+Slack (MET) :             6.659ns  (required time - arrival time)
+  Source:                 data_i[49]
+                            (input port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            code_o[68]
+                            (output port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             vclk
+  Path Type:              Max at Slow Process Corner
+  Requirement:            10.000ns  (vclk rise@10.000ns - vclk rise@0.000ns)
+  Data Path Delay:        3.316ns  (logic 0.248ns (7.479%)  route 3.068ns (92.521%))
+  Logic Levels:           2  (LUT2=1 LUT6=1)
+  Input Delay:            0.000ns
+  Output Delay:           0.000ns
+  Clock Uncertainty:      0.025ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock vclk rise edge)       0.000     0.000 r  
+                         ideal clock network latency
+                                                      0.000     0.000    
+                         input delay                  0.000     0.000    
+                                                      0.000     0.000 r  data_i[49] (IN)
+                         net (fo=1, unset)            0.973     0.973    data_i[49]
+                         LUT2 (Prop_lut2_I1_O)        0.124     1.097 r  code_o[71]_INST_0_i_2/O
+                         net (fo=2, unplaced)         1.122     2.219    code_o[71]_INST_0_i_2_n_0
+                         LUT6 (Prop_lut6_I1_O)        0.124     2.343 r  code_o[68]_INST_0/O
+                         net (fo=0)                   0.973     3.316    code_o[68]
+                                                                      r  code_o[68] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock vclk rise edge)      10.000    10.000 r  
+                         ideal clock network latency
+                                                      0.000    10.000    
+                         clock pessimism              0.000    10.000    
+                         clock uncertainty           -0.025     9.975    
+                         output delay                -0.000     9.975    
+  -------------------------------------------------------------------
+                         required time                          9.975    
+                         arrival time                          -3.316    
+  -------------------------------------------------------------------
+                         slack                                  6.659    
+
+Slack (MET) :             6.659ns  (required time - arrival time)
+  Source:                 data_i[49]
+                            (input port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            code_o[71]
+                            (output port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             vclk
+  Path Type:              Max at Slow Process Corner
+  Requirement:            10.000ns  (vclk rise@10.000ns - vclk rise@0.000ns)
+  Data Path Delay:        3.316ns  (logic 0.248ns (7.479%)  route 3.068ns (92.521%))
+  Logic Levels:           2  (LUT2=1 LUT6=1)
+  Input Delay:            0.000ns
+  Output Delay:           0.000ns
+  Clock Uncertainty:      0.025ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock vclk rise edge)       0.000     0.000 r  
+                         ideal clock network latency
+                                                      0.000     0.000    
+                         input delay                  0.000     0.000    
+                                                      0.000     0.000 r  data_i[49] (IN)
+                         net (fo=1, unset)            0.973     0.973    data_i[49]
+                         LUT2 (Prop_lut2_I1_O)        0.124     1.097 r  code_o[71]_INST_0_i_2/O
+                         net (fo=2, unplaced)         1.122     2.219    code_o[71]_INST_0_i_2_n_0
+                         LUT6 (Prop_lut6_I1_O)        0.124     2.343 r  code_o[71]_INST_0/O
+                         net (fo=0)                   0.973     3.316    code_o[71]
+                                                                      r  code_o[71] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock vclk rise edge)      10.000    10.000 r  
+                         ideal clock network latency
+                                                      0.000    10.000    
+                         clock pessimism              0.000    10.000    
+                         clock uncertainty           -0.025     9.975    
+                         output delay                -0.000     9.975    
+  -------------------------------------------------------------------
+                         required time                          9.975    
+                         arrival time                          -3.316    
+  -------------------------------------------------------------------
+                         slack                                  6.659    
+
+Slack (MET) :             6.670ns  (required time - arrival time)
+  Source:                 data_i[57]
+                            (input port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            chk_o[0]
+                            (output port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             vclk
+  Path Type:              Max at Slow Process Corner
+  Requirement:            10.000ns  (vclk rise@10.000ns - vclk rise@0.000ns)
+  Data Path Delay:        3.305ns  (logic 0.248ns (7.504%)  route 3.057ns (92.496%))
+  Logic Levels:           2  (LUT4=1 LUT5=1)
+  Input Delay:            0.000ns
+  Output Delay:           0.000ns
+  Clock Uncertainty:      0.025ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock vclk rise edge)       0.000     0.000 r  
+                         ideal clock network latency
+                                                      0.000     0.000    
+                         input delay                  0.000     0.000    
+                                                      0.000     0.000 r  data_i[57] (IN)
+                         net (fo=4, unset)            0.973     0.973    data_i[57]
+                         LUT4 (Prop_lut4_I3_O)        0.124     1.097 r  code_o[64]_INST_0_i_1/O
+                         net (fo=1, unplaced)         1.111     2.208    code_o[64]_INST_0_i_1_n_0
+                         LUT5 (Prop_lut5_I0_O)        0.124     2.332 r  code_o[64]_INST_0/O
+                         net (fo=0)                   0.973     3.305    code_o[64]
+                                                                      r  chk_o[0] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock vclk rise edge)      10.000    10.000 r  
+                         ideal clock network latency
+                                                      0.000    10.000    
+                         clock pessimism              0.000    10.000    
+                         clock uncertainty           -0.025     9.975    
+                         output delay                -0.000     9.975    
+  -------------------------------------------------------------------
+                         required time                          9.975    
+                         arrival time                          -3.305    
+  -------------------------------------------------------------------
+                         slack                                  6.670    
+
+Slack (MET) :             6.670ns  (required time - arrival time)
+  Source:                 data_i[61]
+                            (input port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            chk_o[1]
+                            (output port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             vclk
+  Path Type:              Max at Slow Process Corner
+  Requirement:            10.000ns  (vclk rise@10.000ns - vclk rise@0.000ns)
+  Data Path Delay:        3.305ns  (logic 0.248ns (7.504%)  route 3.057ns (92.496%))
+  Logic Levels:           2  (LUT5=2)
+  Input Delay:            0.000ns
+  Output Delay:           0.000ns
+  Clock Uncertainty:      0.025ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock vclk rise edge)       0.000     0.000 r  
+                         ideal clock network latency
+                                                      0.000     0.000    
+                         input delay                  0.000     0.000    
+                                                      0.000     0.000 r  data_i[61] (IN)
+                         net (fo=3, unset)            0.973     0.973    data_i[61]
+                         LUT5 (Prop_lut5_I4_O)        0.124     1.097 r  code_o[65]_INST_0_i_1/O
+                         net (fo=1, unplaced)         1.111     2.208    code_o[65]_INST_0_i_1_n_0
+                         LUT5 (Prop_lut5_I0_O)        0.124     2.332 r  code_o[65]_INST_0/O
+                         net (fo=0)                   0.973     3.305    code_o[65]
+                                                                      r  chk_o[1] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock vclk rise edge)      10.000    10.000 r  
+                         ideal clock network latency
+                                                      0.000    10.000    
+                         clock pessimism              0.000    10.000    
+                         clock uncertainty           -0.025     9.975    
+                         output delay                -0.000     9.975    
+  -------------------------------------------------------------------
+                         required time                          9.975    
+                         arrival time                          -3.305    
+  -------------------------------------------------------------------
+                         slack                                  6.670    
+
+Slack (MET) :             6.670ns  (required time - arrival time)
+  Source:                 data_i[56]
+                            (input port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            chk_o[2]
+                            (output port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             vclk
+  Path Type:              Max at Slow Process Corner
+  Requirement:            10.000ns  (vclk rise@10.000ns - vclk rise@0.000ns)
+  Data Path Delay:        3.305ns  (logic 0.248ns (7.504%)  route 3.057ns (92.496%))
+  Logic Levels:           2  (LUT5=2)
+  Input Delay:            0.000ns
+  Output Delay:           0.000ns
+  Clock Uncertainty:      0.025ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock vclk rise edge)       0.000     0.000 r  
+                         ideal clock network latency
+                                                      0.000     0.000    
+                         input delay                  0.000     0.000    
+                                                      0.000     0.000 r  data_i[56] (IN)
+                         net (fo=3, unset)            0.973     0.973    data_i[56]
+                         LUT5 (Prop_lut5_I4_O)        0.124     1.097 r  code_o[66]_INST_0_i_1/O
+                         net (fo=1, unplaced)         1.111     2.208    code_o[66]_INST_0_i_1_n_0
+                         LUT5 (Prop_lut5_I0_O)        0.124     2.332 r  code_o[66]_INST_0/O
+                         net (fo=0)                   0.973     3.305    code_o[66]
+                                                                      r  chk_o[2] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock vclk rise edge)      10.000    10.000 r  
+                         ideal clock network latency
+                                                      0.000    10.000    
+                         clock pessimism              0.000    10.000    
+                         clock uncertainty           -0.025     9.975    
+                         output delay                -0.000     9.975    
+  -------------------------------------------------------------------
+                         required time                          9.975    
+                         arrival time                          -3.305    
+  -------------------------------------------------------------------
+                         slack                                  6.670    
+
+Slack (MET) :             6.670ns  (required time - arrival time)
+  Source:                 data_i[63]
+                            (input port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            chk_o[3]
+                            (output port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             vclk
+  Path Type:              Max at Slow Process Corner
+  Requirement:            10.000ns  (vclk rise@10.000ns - vclk rise@0.000ns)
+  Data Path Delay:        3.305ns  (logic 0.248ns (7.504%)  route 3.057ns (92.496%))
+  Logic Levels:           2  (LUT5=2)
+  Input Delay:            0.000ns
+  Output Delay:           0.000ns
+  Clock Uncertainty:      0.025ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock vclk rise edge)       0.000     0.000 r  
+                         ideal clock network latency
+                                                      0.000     0.000    
+                         input delay                  0.000     0.000    
+                                                      0.000     0.000 r  data_i[63] (IN)
+                         net (fo=2, unset)            0.973     0.973    data_i[63]
+                         LUT5 (Prop_lut5_I4_O)        0.124     1.097 r  code_o[67]_INST_0_i_1/O
+                         net (fo=1, unplaced)         1.111     2.208    code_o[67]_INST_0_i_1_n_0
+                         LUT5 (Prop_lut5_I0_O)        0.124     2.332 r  code_o[67]_INST_0/O
+                         net (fo=0)                   0.973     3.305    code_o[67]
+                                                                      r  chk_o[3] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock vclk rise edge)      10.000    10.000 r  
+                         ideal clock network latency
+                                                      0.000    10.000    
+                         clock pessimism              0.000    10.000    
+                         clock uncertainty           -0.025     9.975    
+                         output delay                -0.000     9.975    
+  -------------------------------------------------------------------
+                         required time                          9.975    
+                         arrival time                          -3.305    
+  -------------------------------------------------------------------
+                         slack                                  6.670    
+
+Slack (MET) :             6.670ns  (required time - arrival time)
+  Source:                 data_i[60]
+                            (input port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            chk_o[5]
+                            (output port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             vclk
+  Path Type:              Max at Slow Process Corner
+  Requirement:            10.000ns  (vclk rise@10.000ns - vclk rise@0.000ns)
+  Data Path Delay:        3.305ns  (logic 0.248ns (7.504%)  route 3.057ns (92.496%))
+  Logic Levels:           2  (LUT5=2)
+  Input Delay:            0.000ns
+  Output Delay:           0.000ns
+  Clock Uncertainty:      0.025ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock vclk rise edge)       0.000     0.000 r  
+                         ideal clock network latency
+                                                      0.000     0.000    
+                         input delay                  0.000     0.000    
+                                                      0.000     0.000 r  data_i[60] (IN)
+                         net (fo=4, unset)            0.973     0.973    data_i[60]
+                         LUT5 (Prop_lut5_I4_O)        0.124     1.097 r  code_o[69]_INST_0_i_1/O
+                         net (fo=1, unplaced)         1.111     2.208    code_o[69]_INST_0_i_1_n_0
+                         LUT5 (Prop_lut5_I0_O)        0.124     2.332 r  code_o[69]_INST_0/O
+                         net (fo=0)                   0.973     3.305    code_o[69]
+                                                                      r  chk_o[5] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock vclk rise edge)      10.000    10.000 r  
+                         ideal clock network latency
+                                                      0.000    10.000    
+                         clock pessimism              0.000    10.000    
+                         clock uncertainty           -0.025     9.975    
+                         output delay                -0.000     9.975    
+  -------------------------------------------------------------------
+                         required time                          9.975    
+                         arrival time                          -3.305    
+  -------------------------------------------------------------------
+                         slack                                  6.670    
+
+Slack (MET) :             6.670ns  (required time - arrival time)
+  Source:                 data_i[60]
+                            (input port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            chk_o[6]
+                            (output port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             vclk
+  Path Type:              Max at Slow Process Corner
+  Requirement:            10.000ns  (vclk rise@10.000ns - vclk rise@0.000ns)
+  Data Path Delay:        3.305ns  (logic 0.248ns (7.504%)  route 3.057ns (92.496%))
+  Logic Levels:           2  (LUT5=2)
+  Input Delay:            0.000ns
+  Output Delay:           0.000ns
+  Clock Uncertainty:      0.025ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock vclk rise edge)       0.000     0.000 r  
+                         ideal clock network latency
+                                                      0.000     0.000    
+                         input delay                  0.000     0.000    
+                                                      0.000     0.000 r  data_i[60] (IN)
+                         net (fo=4, unset)            0.973     0.973    data_i[60]
+                         LUT5 (Prop_lut5_I4_O)        0.124     1.097 r  code_o[70]_INST_0_i_1/O
+                         net (fo=1, unplaced)         1.111     2.208    code_o[70]_INST_0_i_1_n_0
+                         LUT5 (Prop_lut5_I0_O)        0.124     2.332 r  code_o[70]_INST_0/O
+                         net (fo=0)                   0.973     3.305    code_o[70]
+                                                                      r  chk_o[6] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock vclk rise edge)      10.000    10.000 r  
+                         ideal clock network latency
+                                                      0.000    10.000    
+                         clock pessimism              0.000    10.000    
+                         clock uncertainty           -0.025     9.975    
+                         output delay                -0.000     9.975    
+  -------------------------------------------------------------------
+                         required time                          9.975    
+                         arrival time                          -3.305    
+  -------------------------------------------------------------------
+                         slack                                  6.670    
+
+Slack (MET) :             6.670ns  (required time - arrival time)
+  Source:                 data_i[57]
+                            (input port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            code_o[64]
+                            (output port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             vclk
+  Path Type:              Max at Slow Process Corner
+  Requirement:            10.000ns  (vclk rise@10.000ns - vclk rise@0.000ns)
+  Data Path Delay:        3.305ns  (logic 0.248ns (7.504%)  route 3.057ns (92.496%))
+  Logic Levels:           2  (LUT4=1 LUT5=1)
+  Input Delay:            0.000ns
+  Output Delay:           0.000ns
+  Clock Uncertainty:      0.025ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock vclk rise edge)       0.000     0.000 r  
+                         ideal clock network latency
+                                                      0.000     0.000    
+                         input delay                  0.000     0.000    
+                                                      0.000     0.000 r  data_i[57] (IN)
+                         net (fo=4, unset)            0.973     0.973    data_i[57]
+                         LUT4 (Prop_lut4_I3_O)        0.124     1.097 r  code_o[64]_INST_0_i_1/O
+                         net (fo=1, unplaced)         1.111     2.208    code_o[64]_INST_0_i_1_n_0
+                         LUT5 (Prop_lut5_I0_O)        0.124     2.332 r  code_o[64]_INST_0/O
+                         net (fo=0)                   0.973     3.305    code_o[64]
+                                                                      r  code_o[64] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock vclk rise edge)      10.000    10.000 r  
+                         ideal clock network latency
+                                                      0.000    10.000    
+                         clock pessimism              0.000    10.000    
+                         clock uncertainty           -0.025     9.975    
+                         output delay                -0.000     9.975    
+  -------------------------------------------------------------------
+                         required time                          9.975    
+                         arrival time                          -3.305    
+  -------------------------------------------------------------------
+                         slack                                  6.670    
+
+Slack (MET) :             6.670ns  (required time - arrival time)
+  Source:                 data_i[61]
+                            (input port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            code_o[65]
+                            (output port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             vclk
+  Path Type:              Max at Slow Process Corner
+  Requirement:            10.000ns  (vclk rise@10.000ns - vclk rise@0.000ns)
+  Data Path Delay:        3.305ns  (logic 0.248ns (7.504%)  route 3.057ns (92.496%))
+  Logic Levels:           2  (LUT5=2)
+  Input Delay:            0.000ns
+  Output Delay:           0.000ns
+  Clock Uncertainty:      0.025ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock vclk rise edge)       0.000     0.000 r  
+                         ideal clock network latency
+                                                      0.000     0.000    
+                         input delay                  0.000     0.000    
+                                                      0.000     0.000 r  data_i[61] (IN)
+                         net (fo=3, unset)            0.973     0.973    data_i[61]
+                         LUT5 (Prop_lut5_I4_O)        0.124     1.097 r  code_o[65]_INST_0_i_1/O
+                         net (fo=1, unplaced)         1.111     2.208    code_o[65]_INST_0_i_1_n_0
+                         LUT5 (Prop_lut5_I0_O)        0.124     2.332 r  code_o[65]_INST_0/O
+                         net (fo=0)                   0.973     3.305    code_o[65]
+                                                                      r  code_o[65] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock vclk rise edge)      10.000    10.000 r  
+                         ideal clock network latency
+                                                      0.000    10.000    
+                         clock pessimism              0.000    10.000    
+                         clock uncertainty           -0.025     9.975    
+                         output delay                -0.000     9.975    
+  -------------------------------------------------------------------
+                         required time                          9.975    
+                         arrival time                          -3.305    
+  -------------------------------------------------------------------
+                         slack                                  6.670    
+
+Slack (MET) :             6.670ns  (required time - arrival time)
+  Source:                 data_i[56]
+                            (input port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            code_o[66]
+                            (output port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             vclk
+  Path Type:              Max at Slow Process Corner
+  Requirement:            10.000ns  (vclk rise@10.000ns - vclk rise@0.000ns)
+  Data Path Delay:        3.305ns  (logic 0.248ns (7.504%)  route 3.057ns (92.496%))
+  Logic Levels:           2  (LUT5=2)
+  Input Delay:            0.000ns
+  Output Delay:           0.000ns
+  Clock Uncertainty:      0.025ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock vclk rise edge)       0.000     0.000 r  
+                         ideal clock network latency
+                                                      0.000     0.000    
+                         input delay                  0.000     0.000    
+                                                      0.000     0.000 r  data_i[56] (IN)
+                         net (fo=3, unset)            0.973     0.973    data_i[56]
+                         LUT5 (Prop_lut5_I4_O)        0.124     1.097 r  code_o[66]_INST_0_i_1/O
+                         net (fo=1, unplaced)         1.111     2.208    code_o[66]_INST_0_i_1_n_0
+                         LUT5 (Prop_lut5_I0_O)        0.124     2.332 r  code_o[66]_INST_0/O
+                         net (fo=0)                   0.973     3.305    code_o[66]
+                                                                      r  code_o[66] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock vclk rise edge)      10.000    10.000 r  
+                         ideal clock network latency
+                                                      0.000    10.000    
+                         clock pessimism              0.000    10.000    
+                         clock uncertainty           -0.025     9.975    
+                         output delay                -0.000     9.975    
+  -------------------------------------------------------------------
+                         required time                          9.975    
+                         arrival time                          -3.305    
+  -------------------------------------------------------------------
+                         slack                                  6.670    
+
+Slack (MET) :             6.670ns  (required time - arrival time)
+  Source:                 data_i[63]
+                            (input port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            code_o[67]
+                            (output port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             vclk
+  Path Type:              Max at Slow Process Corner
+  Requirement:            10.000ns  (vclk rise@10.000ns - vclk rise@0.000ns)
+  Data Path Delay:        3.305ns  (logic 0.248ns (7.504%)  route 3.057ns (92.496%))
+  Logic Levels:           2  (LUT5=2)
+  Input Delay:            0.000ns
+  Output Delay:           0.000ns
+  Clock Uncertainty:      0.025ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock vclk rise edge)       0.000     0.000 r  
+                         ideal clock network latency
+                                                      0.000     0.000    
+                         input delay                  0.000     0.000    
+                                                      0.000     0.000 r  data_i[63] (IN)
+                         net (fo=2, unset)            0.973     0.973    data_i[63]
+                         LUT5 (Prop_lut5_I4_O)        0.124     1.097 r  code_o[67]_INST_0_i_1/O
+                         net (fo=1, unplaced)         1.111     2.208    code_o[67]_INST_0_i_1_n_0
+                         LUT5 (Prop_lut5_I0_O)        0.124     2.332 r  code_o[67]_INST_0/O
+                         net (fo=0)                   0.973     3.305    code_o[67]
+                                                                      r  code_o[67] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock vclk rise edge)      10.000    10.000 r  
+                         ideal clock network latency
+                                                      0.000    10.000    
+                         clock pessimism              0.000    10.000    
+                         clock uncertainty           -0.025     9.975    
+                         output delay                -0.000     9.975    
+  -------------------------------------------------------------------
+                         required time                          9.975    
+                         arrival time                          -3.305    
+  -------------------------------------------------------------------
+                         slack                                  6.670    
+
+Slack (MET) :             6.670ns  (required time - arrival time)
+  Source:                 data_i[60]
+                            (input port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            code_o[69]
+                            (output port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             vclk
+  Path Type:              Max at Slow Process Corner
+  Requirement:            10.000ns  (vclk rise@10.000ns - vclk rise@0.000ns)
+  Data Path Delay:        3.305ns  (logic 0.248ns (7.504%)  route 3.057ns (92.496%))
+  Logic Levels:           2  (LUT5=2)
+  Input Delay:            0.000ns
+  Output Delay:           0.000ns
+  Clock Uncertainty:      0.025ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock vclk rise edge)       0.000     0.000 r  
+                         ideal clock network latency
+                                                      0.000     0.000    
+                         input delay                  0.000     0.000    
+                                                      0.000     0.000 r  data_i[60] (IN)
+                         net (fo=4, unset)            0.973     0.973    data_i[60]
+                         LUT5 (Prop_lut5_I4_O)        0.124     1.097 r  code_o[69]_INST_0_i_1/O
+                         net (fo=1, unplaced)         1.111     2.208    code_o[69]_INST_0_i_1_n_0
+                         LUT5 (Prop_lut5_I0_O)        0.124     2.332 r  code_o[69]_INST_0/O
+                         net (fo=0)                   0.973     3.305    code_o[69]
+                                                                      r  code_o[69] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock vclk rise edge)      10.000    10.000 r  
+                         ideal clock network latency
+                                                      0.000    10.000    
+                         clock pessimism              0.000    10.000    
+                         clock uncertainty           -0.025     9.975    
+                         output delay                -0.000     9.975    
+  -------------------------------------------------------------------
+                         required time                          9.975    
+                         arrival time                          -3.305    
+  -------------------------------------------------------------------
+                         slack                                  6.670    
+
+Slack (MET) :             6.670ns  (required time - arrival time)
+  Source:                 data_i[60]
+                            (input port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            code_o[70]
+                            (output port clocked by vclk  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             vclk
+  Path Type:              Max at Slow Process Corner
+  Requirement:            10.000ns  (vclk rise@10.000ns - vclk rise@0.000ns)
+  Data Path Delay:        3.305ns  (logic 0.248ns (7.504%)  route 3.057ns (92.496%))
+  Logic Levels:           2  (LUT5=2)
+  Input Delay:            0.000ns
+  Output Delay:           0.000ns
+  Clock Uncertainty:      0.025ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock vclk rise edge)       0.000     0.000 r  
+                         ideal clock network latency
+                                                      0.000     0.000    
+                         input delay                  0.000     0.000    
+                                                      0.000     0.000 r  data_i[60] (IN)
+                         net (fo=4, unset)            0.973     0.973    data_i[60]
+                         LUT5 (Prop_lut5_I4_O)        0.124     1.097 r  code_o[70]_INST_0_i_1/O
+                         net (fo=1, unplaced)         1.111     2.208    code_o[70]_INST_0_i_1_n_0
+                         LUT5 (Prop_lut5_I0_O)        0.124     2.332 r  code_o[70]_INST_0/O
+                         net (fo=0)                   0.973     3.305    code_o[70]
+                                                                      r  code_o[70] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         (clock vclk rise edge)      10.000    10.000 r  
+                         ideal clock network latency
+                                                      0.000    10.000    
+                         clock pessimism              0.000    10.000    
+                         clock uncertainty           -0.025     9.975    
+                         output delay                -0.000     9.975    
+  -------------------------------------------------------------------
+                         required time                          9.975    
+                         arrival time                          -3.305    
+  -------------------------------------------------------------------
+                         slack                                  6.670    
+
+
+
+
