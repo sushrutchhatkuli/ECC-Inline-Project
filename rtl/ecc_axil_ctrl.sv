@@ -1,15 +1,18 @@
 // ---------------------------------------------------------------------------
 // ecc_axil_ctrl.sv -- AXI4-Lite ECC controller
 //
-// PHASE 2c SCOPE: AXI4-Lite front end, register file, codeword RAM and the
-// full ECC datapath. Software-visible error injection is Phase 2d.
+// PHASE 2d SCOPE: AXI4-Lite front end, register file, codeword RAM, the full
+// ECC datapath, and software-visible error injection.
 //
 //   2b built: the bus interface, address decode and every register.
-//   2c adds:  the 72-bit codeword RAM, the Phase 1 encoder/decoder, the
+//   2c added: the 72-bit codeword RAM, the Phase 1 encoder/decoder, the
 //             read path, the read-modify-write path, the staged full-word
-//             write, and wires the real error events into the counters,
+//             write, and wired the real error events into the counters,
 //             sticky status, last-error capture and interrupt that 2b had
 //             already built around tied-off stubs.
+//   2d adds:  the INJ_* injection engine -- a RAW read-XOR-write that forges
+//             errors into stored codewords without going through the encoder
+//             and without disturbing the counters or last-error state.
 //
 // ===========================================================================
 // THE DATAPATH
@@ -272,10 +275,11 @@ module ecc_axil_ctrl #(
   endfunction
 
   // -- datapath FSM ---------------------------------------------------------
-  typedef enum logic [1:0] {
+  typedef enum logic [2:0] {
     D_IDLE,    // ready; a data access issues its RAM read from here
     D_DECODE,  // RAM data valid, decoder output valid
-    D_ENCODE   // merged word being encoded and written back
+    D_ENCODE,  // merged word being encoded and written back
+    D_INJECT   // RAM data valid; raw mask XORed in and written straight back
   } dstate_e;
 
   dstate_e dstate;
@@ -293,6 +297,26 @@ module ecc_axil_ctrl #(
   wire commit_req    = reg_wr && (reg_idx == R_WR_COMMIT);
   wire commit_oor    = commit_req && (req_wdata >= MEM_DEPTH);
   wire commit_go     = commit_req && !commit_oor && ctrl_en;
+
+  // Software-visible error injection. A write of 1 to INJ_CTRL[0] reads the
+  // codeword at INJ_ADDR, XORs the 72-bit mask {CHK,HI,LO} straight into it,
+  // and writes it back -- RAW, bypassing the encoder. Bypassing the encoder is
+  // the entire point: injection must be able to forge an ILLEGAL codeword (any
+  // syndrome, a double-bit pattern included), which an encode step could never
+  // produce. It is a fault-insertion tool, so it touches neither the counters
+  // nor the last-error registers; only a genuine decode may move those. It is
+  // gated by EN and bounds-checked exactly like WR_COMMIT, so EN=0 still means
+  // no bus-driven access reaches the RAM.
+  wire inj_trig   = reg_wr && (reg_idx == R_INJ_CTRL)
+                           && req_wstrb[0] && req_wdata[0];
+  wire inj_oor    = inj_trig && (inj_addr >= MEM_DEPTH);
+  wire inj_go     = inj_trig && !inj_oor && ctrl_en;   // injection will run
+  wire inj_start  = inj_go && (dstate == D_IDLE);      // launch the RAM read
+  wire inj_wr_cyc = (dstate == D_INJECT);              // XOR-and-write cycle
+  wire inj_done   = inj_wr_cyc;
+
+  wire [ECC_CW-1:0] inj_mask_vec = {inj_mask_chk, inj_mask_hi, inj_mask_lo};
+  wire [ECC_CW-1:0] inj_wdata    = ram_rdata ^ inj_mask_vec;
 
   // Merge the incoming bytes into the addressed half of the corrected word.
   function automatic logic [31:0] wr_merge(
@@ -318,10 +342,13 @@ module ecc_axil_ctrl #(
 
   // RAM port. Only one transaction is ever in flight (the AXI front end is
   // depth 1), so no arbitration is needed between these sources.
-  assign ram_en    = data_start || (dstate == D_ENCODE) || commit_go;
-  assign ram_we    = (dstate == D_ENCODE) || commit_go;
-  assign ram_addr  = commit_go ? req_wdata[ADDR_BITS-1:0] : word_idx;
-  assign ram_wdata = enc_code_out;
+  assign ram_en    = data_start || (dstate == D_ENCODE) || commit_go
+                   || inj_start || inj_wr_cyc;
+  assign ram_we    = (dstate == D_ENCODE) || commit_go || inj_wr_cyc;
+  assign ram_addr  = (inj_start || inj_wr_cyc) ? inj_addr[ADDR_BITS-1:0]
+                   : commit_go                 ? req_wdata[ADDR_BITS-1:0]
+                   :                             word_idx;
+  assign ram_wdata = inj_wr_cyc ? inj_wdata : enc_code_out;
 
   always_ff @(posedge clk) begin
     if (!rst_n) begin
@@ -330,7 +357,8 @@ module ecc_axil_ctrl #(
     end else begin
       case (dstate)
         D_IDLE: begin
-          if (data_start) dstate <= D_DECODE;
+          if      (data_start) dstate <= D_DECODE;
+          else if (inj_start)  dstate <= D_INJECT;
         end
 
         D_DECODE: begin
@@ -344,6 +372,8 @@ module ecc_axil_ctrl #(
 
         D_ENCODE: dstate <= D_IDLE;
 
+        D_INJECT: dstate <= D_IDLE;
+
         default:  dstate <= D_IDLE;
       endcase
     end
@@ -351,10 +381,9 @@ module ecc_axil_ctrl #(
 
   // -- error events ---------------------------------------------------------
   // D_DECODE lasts exactly one cycle per access, so these are single-cycle
-  // pulses and the counters cannot double-count. Injection (Phase 2d)
-  // deliberately will NOT raise them: it is a fault-insertion tool, and the
-  // counters must only reflect what the decoder actually observed on a real
-  // access.
+  // pulses and the counters cannot double-count. Injection runs through
+  // D_IDLE -> D_INJECT, never D_DECODE, so it can never raise these: the
+  // counters only ever reflect what the decoder observed on a real access.
   wire                 ce_event = (dstate == D_DECODE) && req_valid && dec_ce;
   wire                 ue_event = (dstate == D_DECODE) && req_valid && dec_ue;
   wire [7:0]           ev_synd  = dec_synd;
@@ -431,7 +460,8 @@ module ecc_axil_ctrl #(
           R_INJ_MASK_LO:  inj_mask_lo  <= merged_inj_lo;
           R_INJ_MASK_HI:  inj_mask_hi  <= merged_inj_hi;
           R_INJ_MASK_CHK: inj_mask_chk <= merged_inj_chk[7:0];
-          R_INJ_CTRL:     ;          // trigger consumed in Phase 2d
+          R_INJ_CTRL:     ;          // pure trigger: the injection datapath
+                                     // above acts on it; nothing is stored
           R_WDATA_LO:     wdata_lo     <= merged_wd_lo;
           R_WDATA_HI:     wdata_hi     <= merged_wd_hi;
           R_WR_COMMIT:    ;          // acts on the RAM, stores nothing
@@ -521,7 +551,13 @@ module ecc_axil_ctrl #(
   wire data_done = ((dstate == D_DECODE) && (!req_write || dec_ue))
                  || (dstate == D_ENCODE);
 
-  assign req_done = req_valid && (rsvd || sel_reg || data_refuse || data_done);
+  // An INJ_CTRL write that actually launches an injection (inj_go) is the one
+  // register access that is not single-cycle: it holds until its RAM write-
+  // back in D_INJECT. Every other register access -- and an injection refused
+  // for being out of range or disabled -- still retires in one cycle.
+  assign req_done = req_valid && (rsvd || data_refuse || data_done
+                                  || (sel_reg && !inj_go)
+                                  || (inj_go && inj_done));
 
   // SLVERR is raised for:
   //   - reserved address space (a software bug worth flagging)
@@ -535,7 +571,9 @@ module ecc_axil_ctrl #(
   // answered OKAY, the usual convention for a masked field write.
   assign req_err = rsvd || data_refuse || commit_oor
                    || (commit_req && !ctrl_en)
-                   || ((dstate == D_DECODE) && dec_ue);
+                   || ((dstate == D_DECODE) && dec_ue)
+                   || inj_oor
+                   || (inj_trig && !ctrl_en);
 
   // -- interrupt ------------------------------------------------------------
   // Level-sensitive, not a pulse: a pulse can be missed by a slow interrupt
@@ -546,9 +584,7 @@ module ecc_axil_ctrl #(
   // -- intentionally unused -------------------------------------------------
   // AWPROT/ARPROT are accepted and ignored: this block has no privilege or
   // security model, so there is nothing to enforce. dec_det is implied by
-  // dec_ce | dec_ue, which is asserted inside secded_decoder. The injection
-  // registers are stored and readable now; Phase 2d wires them to the RAM.
-  wire _unused = &{1'b0, s_axi_awprot, s_axi_arprot, dec_det,
-                   inj_addr, inj_mask_lo, inj_mask_hi, inj_mask_chk, 1'b0};
+  // dec_ce | dec_ue, which is asserted inside secded_decoder.
+  wire _unused = &{1'b0, s_axi_awprot, s_axi_arprot, dec_det, 1'b0};
 
 endmodule : ecc_axil_ctrl

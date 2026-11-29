@@ -1,0 +1,62 @@
+
+****** xsim v2025.1 (64-bit)
+  **** SW Build 6140274 on Thu May 22 00:12:29 MDT 2025
+  **** IP Build 6138677 on Thu May 22 03:10:11 MDT 2025
+  **** SharedData Build 6139179 on Tue May 20 17:58:58 MDT 2025
+  **** Start of session at: Sun Nov 29 11:33:02 2026
+    ** Copyright 1986-2022 Xilinx, Inc. All Rights Reserved.
+    ** Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+
+source xsim.dir/tb_ecc_inj_sim/xsim_script.tcl
+# xsim {tb_ecc_inj_sim} -autoloadwcfg -runall
+Time resolution is 1 ps
+run -all
+======================================================================
+tb_ecc_inj -- Phase 2d: error injection + counter/status/interrupt
+======================================================================
+
+ 1. Injection is exactly a raw XOR of the mask into the codeword
+    Commit a clean word, inject a mask, and confirm the stored
+    codeword is the clean one XOR the mask -- encoder bypassed.
+
+ 2. Injection does NOT touch counters, sticky, last-error or IRQ
+    The fault only becomes visible when a real read decodes it.
+
+ 3. A read corrects the RETURNED data but does not rewrite RAM
+    so the stored word stays corrupt and each read counts again.
+
+ 4. Injection can forge a DOUBLE-bit error -- impossible via encode
+    Two flips make an illegal codeword; the decoder must call it
+    uncorrectable and the read must return SLVERR.
+
+ 5. A flip in the CHECK bits alone is still a correctable error
+    The syndrome then equals that check column; position is a
+    check-bit index (64..71).
+
+ 6. Injection refusals: out of range, disabled, no-op triggers
+
+ 7. Counter counts one CE per decoding access, across many words
+
+ 8. When CE and UE both occur, last-error reflects the UE
+
+ 9. Sticky bits latch and CLR_CNT clears counts + sticky
+
+10. Interrupt: masking, level-sensitivity, write-1-to-clear
+
+11. Counter saturates, not wraps; CE_OVF fires at the top
+    WHITE-BOX: 2^32 real events cannot be driven in sim, so the
+    CE counter is deposited at its maximum, then one more CE is
+    injected and read. The counter must hold at 0xFFFFFFFF and
+    the overflow interrupt must fire.
+
+12. Identity register is unaffected by everything above
+
+======================================================================
+SUMMARY
+  directed checks : 342 run, 0 failed
+  SVA violations  : 0
+======================================================================
+*** ALL TESTS PASSED ***
+$finish called at time : 14315 ns : File "C:/Users/sushr/DOCUME~1/INLINE~1/tb/tb_ecc_inj.sv" Line 620
+exit
+INFO: [Common 17-206] Exiting xsim at Sun Nov 29 11:33:04 2026...

@@ -31,7 +31,7 @@ this repo is ultimately about that distinction.
 | phase | architecture | status |
 |---|---|---|
 | **1** | **Hsiao SEC-DED (72,64)** — correct 1 bit, detect 2. DRAM-class. | **complete** |
-| 2 | AXI4-Lite slave wrapper: register map, error counters, UE interrupt. Artix-7 Fmax + area. | in progress — [2a spec](docs/phase2_register_map.md), 2b slave + 2c ECC datapath done; synthesis pending |
+| 2 | AXI4-Lite slave wrapper: register map, error counters, UE interrupt. Artix-7 Fmax + area. | in progress — [2a spec](docs/phase2_register_map.md), 2b slave + 2c ECC datapath + 2d injection done; synthesis pending |
 | 3 | BCH multi-bit corrector — GF(2^m), syndromes, Berlekamp-Massey, Chien search. `t=2`, `t=4`. | planned |
 | 4 | UVM environment: constrained-random data and error injection, scoreboard, functional coverage, SVA. | planned |
 | 5 | Characterisation: BER sweeps, latency, throughput, Fmax, correction-strength vs. area. | planned |
@@ -78,8 +78,8 @@ Built incrementally, one sub-phase at a time. Spec and register map:
 | 2a | Specification and register map; the RMW and UE-recovery analysis. | complete |
 | 2b | Generic AXI4-Lite slave + register file, with concurrent-access SVA. | complete |
 | 2c | Codeword RAM + datapath FSM driving the Phase 1 core; the data window becomes real protected memory. | complete |
-| 2d | Software-visible error injection through the `INJ_*` registers. | planned |
-| 2e | Counter / status / interrupt verification campaign. | planned |
+| 2d | Software-visible error injection through the `INJ_*` registers, plus the counter / status / interrupt verification campaign. | complete |
+| 2e | (folded into 2d — the interrupt and counter paths were live from 2c, so they are verified alongside injection.) | done |
 | 2f | Artix-7 synthesis: real Fmax and LUT/FF, wrapper and ECC core. | planned |
 | 2g | Consolidated Phase 2 report. | planned |
 
@@ -89,8 +89,9 @@ Built incrementally, one sub-phase at a time. Spec and register map:
 |---|---|
 | AXI slave + register checks (2b) | **190**, 0 failed, 0 SVA violations |
 | ECC datapath checks (2c) | **2444**, 0 failed, 0 SVA violations |
-| Total Phase 2 RTL checks | **2634**, 0 failures |
-| Grand total with Phase 1 | **108775** checks, 0 failures |
+| Injection + campaign checks (2d) | **342**, 0 failed, 0 SVA violations |
+| Total Phase 2 RTL checks | **2976**, 0 failures |
+| Grand total with Phase 1 | **109117** checks, 0 failures |
 | Read latency | 2 datapath cycles (read-then-decode) |
 | Write latency (RMW) | 3 datapath cycles — the ECC partial-write penalty |
 | Staged write latency | 1 datapath cycle (no read, UE-recovery path) |
@@ -108,6 +109,15 @@ The 2c datapath is verified against an **independent** column-XOR reference
 encoder — a different formulation from the RTL's row-mask XOR trees — covering
 all 72 single-bit correction positions, double-bit detection, RMW abort, UE
 recovery, detect-only mode, the interrupt path, and a full 256-word sweep.
+
+Phase 2d makes the `INJ_*` registers live: a write to `INJ_CTRL` does a **raw
+read-XOR-write** of the addressed codeword, bypassing the encoder so it can
+forge *illegal* codewords (double-bit errors included) that an encode step
+could never produce. Injection is **silent** — it moves no counter, sticky
+bit, last-error register or interrupt — so a planted fault is only ever counted
+when a real read decodes it. The 2d campaign proves injection equals the
+backdoor corruption 2c used, that reads count per access rather than per fault,
+and that the counters saturate rather than wrap.
 
 Area and Fmax are still **not** measured; synthesis is sub-phase 2f.
 
@@ -144,6 +154,7 @@ tb/       self-checking testbenches
           tb_secded.sv         golden-model replay + exhaustive error injection
           tb_axil_regs.sv      AXI4-Lite protocol SVA + register directed tests
           tb_ecc_axil.sv       ECC datapath vs. independent reference encoder
+          tb_ecc_inj.sv        error injection + counter/status/interrupt
           vectors/             generated test vectors
 model/    Python golden reference - the source of truth
           hsiao.py             the code itself, with the theory in the docstring
@@ -196,8 +207,8 @@ bash sim/run_xsim.sh all
 ```
 
 Individual targets: `secded` for the Phase 1 core, `axil` for the Phase 2b bus
-interface, `ecc` for the Phase 2c ECC datapath. Override the Vivado location if
-yours differs:
+interface, `ecc` for the Phase 2c ECC datapath, `inj` for the Phase 2d
+injection campaign. Override the Vivado location if yours differs:
 
 ```bash
 VIVADO_HOME=/c/Xilinx/2025.1/Vivado bash sim/run_xsim.sh all

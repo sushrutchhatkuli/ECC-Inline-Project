@@ -224,7 +224,7 @@ Access types: **RW** read/write, **RO** read-only, **WO** write-only
 | `0x28` | `INJ_MASK_LO` | RW | XOR mask for codeword bits `[31:0]` (data low). |
 | `0x2C` | `INJ_MASK_HI` | RW | XOR mask for codeword bits `[63:32]` (data high). |
 | `0x30` | `INJ_MASK_CHK` | RW | `[7:0]` XOR mask for codeword bits `[71:64]` (check bits). |
-| `0x34` | `INJ_CTRL` | WO | Writing `1` to bit 0 performs the injection. |
+| `0x34` | `INJ_CTRL` | WO | Writing `1` to bit 0 performs the injection on word `INJ_ADDR`. Gated by `CTRL.EN` and bounds-checked like `WR_COMMIT`: `SLVERR` if `INJ_ADDR >= MEM_DEPTH` or `EN` is 0, and the RAM is then left untouched. The access holds for the two RAM cycles the read-XOR-write takes before it responds. |
 | `0x38` | `WDATA_LO` | RW | Staged write data, bits `[31:0]`. Holds its value until overwritten; writing it touches no memory. |
 | `0x3C` | `WDATA_HI` | RW | Staged write data, bits `[63:32]`. Same. |
 | `0x40` | `WR_COMMIT` | WO | Writing a word index encodes `{WDATA_HI, WDATA_LO}` and stores the codeword at that index, with no read and no decode. `SLVERR` if the index is `>= MEM_DEPTH` or if `CTRL.EN` is 0. This is the uncorrectable-error recovery path. |
@@ -304,9 +304,14 @@ as a **raw read-XOR-write that bypasses the encoder entirely**. Bypassing is
 the whole point: routing it through the encoder would recompute valid check
 bits and erase the very error being injected.
 
-Injection does **not** touch the counters or status. It is a fault-insertion
-tool, not an error event; the counters should only reflect what the decoder
-actually observes on a real access.
+Injection does **not** touch the counters, status, last-error registers or
+interrupt. It is a fault-insertion tool, not an error event; those must only
+reflect what the decoder actually observes on a real access. The planted fault
+becomes visible, and only then is counted, when a subsequent read decodes the
+corrupted word. It is gated by `EN` and bounds-checked exactly like
+`WR_COMMIT`, so `EN = 0` keeps the invariant that no bus-driven access reaches
+the RAM; an out-of-range or disabled injection returns `SLVERR` and changes
+nothing.
 
 Setting one mask bit produces a correctable error. Setting two produces an
 uncorrectable one. Setting a mask bit in `INJ_MASK_CHK` corrupts a check bit
@@ -538,3 +543,93 @@ word-40 error from three tests earlier. That is exactly the trap the sticky-bit
 rule in section 5 exists to prevent: last-error registers are only meaningful
 while a sticky bit is set, and a tool that ignores that rule invents errors.
 Both the missing clear and the unconditional diagnostic are fixed.
+
+
+---
+
+## 10. Phase 2d notes
+
+Phase 2d makes the injection registers live. In 2b they stored and read back; in
+2c they were still inert; now a write of `1` to `INJ_CTRL[0]` actually corrupts
+the addressed codeword. This is the last piece of the Phase 2 controller: with
+it, every error path can be exercised from software alone, no backdoor required.
+
+### The injection datapath
+
+Injection is a two-cycle read-modify-write of the RAM, but the "modify" is a
+raw XOR, not an encode:
+
+```
+D_IDLE   : launch a RAM read of INJ_ADDR
+D_INJECT : ram_rdata is valid; write back ram_rdata XOR {CHK,HI,LO}
+```
+
+It reuses the existing RAM port through the same mux as the normal datapath
+(only one transaction is ever in flight, so no arbitration is needed) and adds
+exactly one FSM state, `D_INJECT`. The `INJ_CTRL` write is the one register
+access that is not single-cycle: it holds until `D_INJECT` completes, the same
+way a data access holds until its datapath retires.
+
+### Why it bypasses the encoder, restated as the test argument
+
+A normal write always ends in an encode, so it can only ever store a legal
+codeword. That makes the normal write path useless for testing the decoder:
+you could never present it a double-bit error, because `encode()` does not
+produce one. Injection's raw XOR can forge any 72-bit pattern -- a single flip,
+a double flip, a check-bit-only flip, an illegal codeword with any syndrome --
+which is exactly the stimulus a detector/corrector has to be tried against.
+Test 4 in `tb_ecc_inj.sv` plants a double-bit error this way and confirms the
+read returns `SLVERR` with `UE_COUNT` incremented: a fault the encoder could
+never have created.
+
+### Why it is silent
+
+If injecting a fault itself moved the counters, software could never tell "a
+fault was planted" from "a fault was encountered", and the health telemetry
+would lie. So injection touches neither the counters, the sticky bits, the
+last-error registers nor the interrupt. This is enforced structurally -- the
+injection path runs `D_IDLE -> D_INJECT` and never enters `D_DECODE`, which is
+the only state in which `ce_event` / `ue_event` can assert -- and it is checked
+every cycle by a concurrent assertion (`a_inj_silent`) as well as by directed
+test 2, which injects a single-bit fault and confirms every status register
+still reads zero until a real read is issued.
+
+### The verification campaign
+
+`tb/tb_ecc_inj.sv` (342 checks, 0 SVA violations) drives the register path and
+checks it against the same independent column-XOR reference encoder 2c used:
+
+1. injection equals a raw XOR of the mask into the stored codeword, over
+   several data/mask pairs (the encoder-bypass proof, by construction);
+2. injection is silent -- counters, sticky, last-error and IRQ all stay put
+   until a genuine read decodes the fault;
+3. a read corrects the returned data but does **not** rewrite the RAM, so the
+   stored word stays corrupt and each re-read counts another CE (errors are
+   counted per access, not per unique fault);
+4. a double-bit injection forges an uncorrectable error -> `SLVERR` + `UE`;
+5. a check-bit-only flip is still a correctable error, with the syndrome equal
+   to that check column and a position index in 64..71;
+6. refusals: out-of-range `INJ_ADDR`, injection while disabled, a non-trigger
+   `INJ_CTRL` write (bit 0 = 0) and a zero mask all leave the RAM and the
+   counters untouched, with the first two returning `SLVERR`;
+7. the CE counter counts exactly one event per decoding access across 16 words;
+8. when a CE and a UE both occur, the last-error registers reflect the UE;
+9. sticky bits latch and `CLR_CNT` clears both counts and sticky, while
+   `ERR_ADDR` / `ERR_SYND` deliberately survive it (the 2c last-error contract);
+10. the interrupt is level-sensitive, respects the mask, and clears write-1-to-
+    clear, for both the UE and CE sources;
+11. a white-box deposit drives the CE counter to its maximum and injects one
+    more CE, proving the counter **saturates** at `0xFFFFFFFF` rather than
+    wrapping and that the `CE_OVF` interrupt fires -- a path 2^32 real events
+    could never reach in simulation, labelled as white-box because it reaches
+    inside the DUT;
+12. the `ID` register still reads `0xECC00200` after all of the above.
+
+### An honest note on coverage
+
+Every injection test uses the register path end to end, so the injection
+registers are now in the trust chain. The counter saturation and `CE_OVF`
+interrupt are the only behaviours that cannot be reached by stimulus alone;
+they are verified by a clearly-labelled white-box counter deposit rather than
+by driving 2^32 events, and nothing else in the campaign reaches inside the
+DUT.

@@ -7,6 +7,7 @@
 #   sim/run_xsim.sh secded          # Phase 1  SECDED encoder/decoder
 #   sim/run_xsim.sh axil            # Phase 2b AXI4-Lite slave + registers
 #   sim/run_xsim.sh ecc             # Phase 2c ECC datapath over the bus
+#   sim/run_xsim.sh inj             # Phase 2d error injection + campaign
 #   sim/run_xsim.sh all             # every target, stops at the first failure
 #   sim/run_xsim.sh secded --wave   # elaborate with full debug for waveforms
 #
@@ -40,13 +41,14 @@ VIVADO_HOME="${VIVADO_HOME:-/c/Xilinx/2025.1/Vivado}"
 # --- target table ------------------------------------------------------------
 # Each target names its top module, its source list and any data files that
 # must be staged next to the simulation.
-TARGETS="secded axil ecc"
+TARGETS="secded axil ecc inj"
 
 target_top() {
   case "$1" in
     secded) echo "tb_secded" ;;
     axil)   echo "tb_axil_regs" ;;
     ecc)    echo "tb_ecc_axil" ;;
+    inj)    echo "tb_ecc_inj" ;;
     *)      echo "" ;;
   esac
 }
@@ -62,6 +64,9 @@ target_sources() {
     ecc)
       echo "rtl/ecc_hsiao_pkg.sv rtl/secded_encoder.sv rtl/secded_decoder.sv rtl/ecc_ram.sv rtl/axil_slave.sv rtl/ecc_axil_ctrl.sv tb/tb_ecc_axil.sv"
       ;;
+    inj)
+      echo "rtl/ecc_hsiao_pkg.sv rtl/secded_encoder.sv rtl/secded_decoder.sv rtl/ecc_ram.sv rtl/axil_slave.sv rtl/ecc_axil_ctrl.sv tb/tb_ecc_inj.sv"
+      ;;
   esac
 }
 
@@ -69,7 +74,8 @@ target_data() {
   case "$1" in
     secded) echo "tb/vectors/secded_vectors.txt" ;;
     axil)   echo "" ;;
-    ecc)    echo "" ;;
+ecc)    echo "" ;;
+    inj)    echo "" ;;
   esac
 }
 
