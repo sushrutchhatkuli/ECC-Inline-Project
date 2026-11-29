@@ -162,17 +162,87 @@ confirms the result is zero -- the defining property of a BCH codeword.
   parity confined to the low `r` bits, GF(2)-linearity, and -- the key one --
   every codeword vanishes at all designed roots.
 
-## 6. What comes next (Phase 3b, not in this commit)
+## 6. The decoder (Phase 3b)
 
-The decoder, in the golden model first:
+Decoding is three steps, and the headline simplification is that this is a
+**binary** code: every error value is 1. A bit either flipped or it did not,
+there is no magnitude to solve for, so the Forney step that a Reed-Solomon
+decoder needs is gone. All the work is in finding *where* the errors are.
 
-1. **Syndromes** `S_i = r(alpha^i)` for `i = 1..2t` -- already one call to the
-   field's `poly_eval_gf2`. Nonzero syndromes mean errors.
-2. **Berlekamp-Massey** to find the error-locator polynomial from the syndromes.
-3. **Chien search** to find its roots, whose reciprocals point at the error
-   positions.
-4. For binary BCH the error values are all 1, so flipping those positions
-   corrects the word; no Forney step is needed.
+Everything hinges on one fact. The **syndromes depend only on the error**:
 
-Only once that is verified exhaustively in the model (correct up to `t`, flag
-`t + 1`) does any of it become RTL.
+```
+S_i = r(alpha^i) = (c + e)(alpha^i) = c(alpha^i) + e(alpha^i) = 0 + e(alpha^i)
+```
+
+because every codeword `c` vanishes at the designed roots. So the decoder's
+behaviour on codeword `c` with error `e` is identical to its behaviour on the
+zero word with the same `e` -- the same syndrome-independence Phase 1 relied on,
+and the reason the tests can sweep error patterns on the all-zero codeword and
+thereby cover every codeword at once.
+
+### Step 1 -- syndromes
+
+`S_i = r(alpha^i)` for `i = 1..2t`, each one field element, each one call to the
+field's `poly_eval_gf2`. All `2t` syndromes zero means no detectable error.
+
+### Step 2 -- Berlekamp-Massey -> error-locator polynomial
+
+From the syndromes we want the **error-locator polynomial**
+
+```
+sigma(x) = prod_l (1 + X_l * x),   X_l = alpha^(position of error l)
+```
+
+whose degree is the number of errors and whose roots point at the error
+positions. Berlekamp-Massey finds it as the shortest LFSR that generates the
+syndrome sequence `S_1, S_2, ...`. The model uses Massey's iterative form:
+walk the syndromes, compute a *discrepancy* at each step, and when it is nonzero
+patch the current connection polynomial with a shifted copy of its last
+pre-update version. Characteristic 2 turns the usual subtraction into XOR. The
+intuition worth keeping: BM extends the recurrence by the least amount that
+explains the syndromes seen so far, so the degree it lands on is exactly the
+number of errors -- provided that number is `<= t`.
+
+### Step 3 -- Chien search -> error positions
+
+`sigma`'s roots are `X_l^{-1} = alpha^{-position}`, so position `j` is in error
+iff `sigma(alpha^{-j}) = 0`. The Chien search just evaluates `sigma` at
+`alpha^{-j}` for every position `j in [0, n)` and collects the zeros. In
+hardware this is a fixed array of multipliers stepping all positions in
+lockstep, one position per cycle; in the model it is a loop. Flip those bits and
+the word is corrected -- no error values to compute, because they are all 1.
+
+### Knowing when to refuse
+
+A bounded-distance decoder must not guess past its radius. The model declares a
+word **uncorrectable** (rather than miscorrect) when any of: BM reports degree
+`> t`; the Chien search finds a number of in-range roots that does not match
+that degree (an error located in the shortened-away region, say); or -- the
+final guard -- the "corrected" word is not actually a codeword. The last check
+makes miscorrection impossible to report as success in the model.
+
+### What Phase 3b verifies
+
+`python model/test_bch.py` -- 69 checks, 0 failures (adds the decoder to 3a's
+field/encoder checks):
+
+- clean codewords decode to themselves with zero errors;
+- **EXHAUSTIVE** correction of every weight-1 and weight-2 error for both codes,
+  and every weight-3 error for `t = 4` (125,580 triples), plus 200k random
+  weight-4 patterns -- i.e. the full guarantee is swept exhaustively up to the
+  point feasibility allows, then sampled;
+- the zero-codeword economy is cross-checked on 10k random nonzero codewords;
+- **honest limits** at weight `t + 1`, beyond the guarantee (measured, not
+  claimed): for `t = 2`, 82.1% of weight-3 patterns are detected and 17.9%
+  miscorrected; for `t = 4`, 99.3% of weight-5 patterns are detected and 0.67%
+  miscorrected. The extra redundancy of `t = 4` makes miscorrection far rarer.
+  No bounded-distance decoder can promise perfect detection beyond its radius,
+  so the model measures the split instead of overclaiming.
+
+## 7. What comes next (Phase 3c+, not yet built)
+
+RTL, model-checked at every step: a length-`r` LFSR encoder (3c), then the
+decoder datapath -- parallel syndrome trees, a Berlekamp-Massey unit and a
+Chien search array (3d) -- then area/Fmax on Artix-7. The golden model above is
+the reference every one of those will be checked against.

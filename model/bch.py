@@ -345,6 +345,145 @@ class BCHCode:
         """True iff c (n-bit integer) vanishes at every designed root."""
         return all(self.gf.poly_eval_gf2(c, root) == 0 for root in self.roots)
 
+    # -- decoding (Phase 3b) ------------------------------------------------
+    #
+    # The decode is the classic three-step BCH pipeline. The one simplification
+    # worth stating up front: this is a BINARY code, so every error value is 1.
+    # An error either flipped a bit or it did not; there is no magnitude to
+    # solve for. That removes the Forney step entirely -- once we know WHERE the
+    # errors are, we just flip those bits. All the work is in finding the
+    # locations.
+    #
+    # Everything below depends on the received word ONLY through its syndromes,
+    # and the syndromes depend only on the error pattern:
+    #     S_i = r(alpha^i) = (c + e)(alpha^i) = c(alpha^i) + e(alpha^i)
+    #                      = 0 + e(alpha^i) = e(alpha^i),
+    # because every codeword c vanishes at the designed roots. So the decoder's
+    # behaviour on codeword c with error e is identical to its behaviour on the
+    # zero codeword with the same e -- which is exactly why the tests can sweep
+    # error patterns on the all-zero word and cover every codeword at once.
+
+    def syndromes(self, received):
+        """S_1 .. S_{2t}, each a field element. All zero iff `received` already
+        satisfies the parity checks (no detectable error)."""
+        gf = self.gf
+        return [gf.poly_eval_gf2(received, gf.alpha_pow(i))
+                for i in range(1, 2 * self.t + 1)]
+
+    def _berlekamp_massey(self, S):
+        """Find the error-locator polynomial sigma(x) from the syndromes.
+
+        This is Massey's LFSR-synthesis form of Berlekamp-Massey: it builds the
+        shortest linear recurrence that generates S_1, S_2, ... . For BCH that
+        recurrence's connection polynomial IS the error locator
+
+            sigma(x) = prod_l (1 + X_l * x),   X_l = alpha^(position of error l),
+
+        and its degree L is the number of errors. Characteristic 2 simplifies
+        the usual subtraction to XOR. sigma is returned low-coefficient-first.
+        """
+        gf = self.gf
+        C = [1]              # connection polynomial (becomes sigma)
+        B = [1]              # last C from before the previous length change
+        L = 0                # current register length == deg so far
+        m = 1                # steps since the last length change
+        b = 1                # discrepancy at that last length change
+
+        for n in range(len(S)):
+            # discrepancy d = S_n + sum_{i=1..L} C_i * S_{n-i}
+            d = S[n]
+            for i in range(1, L + 1):
+                if i < len(C):
+                    d ^= gf.mul(C[i], S[n - i])
+
+            if d == 0:
+                m += 1
+            else:
+                # C(x) <- C(x) + (d/b) * x^m * B(x)   (minus is plus in GF(2^m))
+                coef = gf.div(d, b)
+                need = len(B) + m
+                if len(C) < need:
+                    C = C + [0] * (need - len(C))
+                T = C[:]
+                for i, bi in enumerate(B):
+                    C[i + m] ^= gf.mul(coef, bi)
+                if 2 * L <= n:
+                    L = n + 1 - L
+                    B = T
+                    b = d
+                    m = 1
+                else:
+                    m += 1
+
+        while len(C) > 1 and C[-1] == 0:
+            C.pop()
+        return C, L
+
+    def _chien_search(self, sigma):
+        """Error positions: every j in [0, n) with sigma(alpha^{-j}) = 0.
+
+        A root of sigma is X_l^{-1} = alpha^{-position}, so a zero at alpha^{-j}
+        means position j is in error. (The hardware version evaluates all
+        positions in parallel each cycle; here we just loop.)
+        """
+        gf = self.gf
+        positions = []
+        for j in range(self.n):
+            x = gf.alpha_pow((-j) % gf.n)
+            val = 0
+            xp = 1
+            for coeff in sigma:
+                if coeff:
+                    val ^= gf.mul(coeff, xp)
+                xp = gf.mul(xp, x)
+            if val == 0:
+                positions.append(j)
+        return positions
+
+    def decode(self, received):
+        """Decode an n-bit received word. Returns a dict:
+            data          the k recovered message bits (high bits of corrected)
+            corrected     the n-bit corrected codeword (== received if clean)
+            n_errors      number of bits flipped, or None if uncorrectable
+            uncorrectable True if the word could not be safely corrected
+            positions     list of corrected bit indices (when correctable)
+        """
+        r = self.r
+        S = self.syndromes(received)
+
+        if all(s == 0 for s in S):
+            return {'data': received >> r, 'corrected': received,
+                    'n_errors': 0, 'uncorrectable': False, 'positions': []}
+
+        sigma, L = self._berlekamp_massey(S)
+
+        # More than t located errors, or a locator whose number of in-range
+        # roots does not match its degree, means we are outside the guaranteed
+        # radius: detect, do not guess.
+        if L > self.t:
+            return {'data': received >> r, 'corrected': received,
+                    'n_errors': None, 'uncorrectable': True, 'positions': []}
+
+        positions = self._chien_search(sigma)
+        if len(positions) != L:
+            return {'data': received >> r, 'corrected': received,
+                    'n_errors': None, 'uncorrectable': True, 'positions': []}
+
+        corrected = received
+        for j in positions:
+            corrected ^= (1 << j)
+
+        # Final guard: the result must actually be a codeword. This catches the
+        # miscorrection corner where BM/Chien produced a consistent-looking but
+        # wrong locator for an out-of-range error pattern.
+        if not self.is_codeword(corrected):
+            return {'data': received >> r, 'corrected': received,
+                    'n_errors': None, 'uncorrectable': True, 'positions': []}
+
+        return {'data': corrected >> r, 'corrected': corrected,
+                'n_errors': len(positions), 'uncorrectable': False,
+                'positions': positions}
+
 
 # ---------------------------------------------------------------------------
 # Convenience constructors for the two Phase 3 configurations

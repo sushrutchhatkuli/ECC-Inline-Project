@@ -1,0 +1,30 @@
+======================================================================
+test_bch -- GF(2^7), p(x)=0x89, 127 nonzero elements
+======================================================================
+
+1. Field tables and primitivity
+
+2. Field axioms (commutative field, characteristic 2)
+
+3. Minimal polynomials
+
+4. Generator polynomial
+
+5. Systematic encoder
+    t=2: BCH(78,64) r=14 parity bits, tested 3014 messages
+    t=4: BCH(92,64) r=28 parity bits, tested 3014 messages
+
+6. Decoder: clean codewords pass through untouched
+
+7. Correction up to t errors (exhaustive at low weight)
+
+8. Correction on random nonzero codewords (linearity cross-check)
+
+9. Honest limits: weight t+1 is beyond the guarantee
+    t=2: weight-3 over 40000 patterns -> 82.14% detected, 17.86% miscorrected, 0 mapped back to a codeword
+    t=4: weight-5 over 40000 patterns -> 99.33% detected, 0.67% miscorrected, 0 mapped back to a codeword
+
+======================================================================
+SUMMARY: 69 checks run, 0 failed
+======================================================================
+*** ALL MODEL CHECKS PASSED ***

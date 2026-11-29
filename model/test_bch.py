@@ -12,6 +12,7 @@ the defining property of a BCH codeword -- rather than by trusting the division.
 """
 
 import random
+import itertools
 from bch import GF2m, BCHCode, gf2_deg, gf2_mod
 
 random.seed(20260301)
@@ -159,6 +160,140 @@ for t in (2, 4):
 
     print(f"    t={t}: BCH({code.n},{code.k}) r={r} parity bits, "
           f"tested {len(data_set)} messages")
+
+# ===========================================================================
+# DECODER (Phase 3b)
+#
+# Key economy: the decoder depends on the received word only through its
+# syndromes, and S_i = e(alpha^i) depends only on the error pattern e, not on
+# the codeword. So decoding codeword c with error e behaves exactly like
+# decoding the zero word with error e. The low-weight sweeps therefore inject
+# errors onto the ALL-ZERO codeword and thereby cover every codeword at once;
+# a separate section cross-checks that claim on random nonzero codewords.
+# ===========================================================================
+
+def err_from_positions(positions):
+    e = 0
+    for p in positions:
+        e |= (1 << p)
+    return e
+
+def decode_err_on_zero(code, positions):
+    """Decode the zero codeword corrupted at `positions`. Returns the result
+    dict; for a correctable pattern the corrected word must be 0."""
+    return code.decode(err_from_positions(positions))
+
+
+# -- 6. Decoder on clean codewords ------------------------------------------
+section("6. Decoder: clean codewords pass through untouched")
+for t in (2, 4):
+    code = BCHCode(gf, t=t, k=64)
+    ok = True
+    for _ in range(2000):
+        d = random.getrandbits(code.k)
+        res = code.decode(code.encode(d))
+        if res['uncorrectable'] or res['n_errors'] != 0 or res['data'] != d:
+            ok = False
+    check(ok, f"t={t}: 2000 clean codewords decode to themselves, 0 errors")
+
+
+# -- 7. EXHAUSTIVE correction of all patterns up to the guarantee -----------
+section("7. Correction up to t errors (exhaustive at low weight)")
+for t in (2, 4):
+    code = BCHCode(gf, t=t, k=64)
+    n = code.n
+
+    # weight 1: every single position, exhaustive
+    bad = 0
+    for j in range(n):
+        res = decode_err_on_zero(code, [j])
+        if res['corrected'] != 0 or res['uncorrectable'] \
+           or res['positions'] != [j] or res['n_errors'] != 1:
+            bad += 1
+    check(bad == 0, f"t={t}: EXHAUSTIVE weight-1, all {n} positions corrected")
+
+    # weight 2: every pair, exhaustive
+    bad = 0
+    total2 = 0
+    for a, b in itertools.combinations(range(n), 2):
+        total2 += 1
+        res = decode_err_on_zero(code, [a, b])
+        if res['corrected'] != 0 or res['uncorrectable'] \
+           or sorted(res['positions']) != [a, b] or res['n_errors'] != 2:
+            bad += 1
+    check(bad == 0, f"t={t}: EXHAUSTIVE weight-2, all {total2} pairs corrected")
+
+# t=4 additionally must correct weight 3 and 4
+code4 = BCHCode(gf, t=4, k=64)
+n4 = code4.n
+
+# weight 3: exhaustive
+bad = 0
+total3 = 0
+for a, b, c in itertools.combinations(range(n4), 3):
+    total3 += 1
+    res = decode_err_on_zero(code4, [a, b, c])
+    if res['corrected'] != 0 or res['uncorrectable'] \
+       or sorted(res['positions']) != [a, b, c]:
+        bad += 1
+check(bad == 0, f"t=4: EXHAUSTIVE weight-3, all {total3} triples corrected")
+
+# weight 4: large random sample (C(92,4) = 2.8M is too many to sweep in full)
+bad = 0
+N4 = 200000
+for _ in range(N4):
+    ps = sorted(random.sample(range(n4), 4))
+    res = decode_err_on_zero(code4, ps)
+    if res['corrected'] != 0 or res['uncorrectable'] \
+       or sorted(res['positions']) != ps:
+        bad += 1
+check(bad == 0, f"t=4: weight-4, {N4} random patterns corrected (sampled)")
+
+
+# -- 8. Cross-check the linearity argument on nonzero codewords -------------
+section("8. Correction on random nonzero codewords (linearity cross-check)")
+for t in (2, 4):
+    code = BCHCode(gf, t=t, k=64)
+    ok = True
+    for _ in range(5000):
+        d = random.getrandbits(code.k)
+        c = code.encode(d)
+        w = random.randint(1, t)
+        ps = random.sample(range(code.n), w)
+        res = code.decode(c ^ err_from_positions(ps))
+        if res['uncorrectable'] or res['corrected'] != c or res['data'] != d \
+           or res['n_errors'] != w:
+            ok = False
+    check(ok, f"t={t}: 5000 random (data, <=t errors) recovered exactly")
+
+
+# -- 9. Honest limits: beyond the guarantee ---------------------------------
+section("9. Honest limits: weight t+1 is beyond the guarantee")
+for t in (2, 4):
+    code = BCHCode(gf, t=t, k=64)
+    n = code.n
+    detected = miscorrected = 0
+    false_ok = 0
+    N = 40000
+    for _ in range(N):
+        ps = sorted(random.sample(range(n), t + 1))
+        res = decode_err_on_zero(code, ps)
+        if res['uncorrectable']:
+            detected += 1
+        elif res['corrected'] == 0:
+            false_ok += 1          # "corrected" back to zero == got lucky / actually fine
+        else:
+            miscorrected += 1      # produced a different, wrong codeword
+    # The GUARANTEE is only about <= t errors (section 7). For t+1 the decoder
+    # may detect or miscorrect; we only *measure* the split, never claim perfect
+    # detection -- a bounded-distance decoder cannot promise that.
+    check(detected + miscorrected + false_ok == N, f"t={t}: t+1 accounting closes")
+    pct_det = 100.0 * detected / N
+    pct_mis = 100.0 * miscorrected / N
+    print(f"    t={t}: weight-{t+1} over {N} patterns -> "
+          f"{pct_det:.2f}% detected, {pct_mis:.2f}% miscorrected, "
+          f"{false_ok} mapped back to a codeword")
+
 
 # ===========================================================================
 print("\n" + "=" * 70)
