@@ -31,7 +31,7 @@ this repo is ultimately about that distinction.
 | phase | architecture | status |
 |---|---|---|
 | **1** | **Hsiao SEC-DED (72,64)** — correct 1 bit, detect 2. DRAM-class. | **complete** |
-| 2 | AXI4-Lite slave wrapper: register map, error counters, UE interrupt. Artix-7 Fmax + area. | in progress — [2a spec](docs/phase2_register_map.md) and 2b slave done |
+| 2 | AXI4-Lite slave wrapper: register map, error counters, UE interrupt. Artix-7 Fmax + area. | in progress — [2a spec](docs/phase2_register_map.md), 2b slave + 2c ECC datapath done; synthesis pending |
 | 3 | BCH multi-bit corrector — GF(2^m), syndromes, Berlekamp-Massey, Chien search. `t=2`, `t=4`. | planned |
 | 4 | UVM environment: constrained-random data and error injection, scoreboard, functional coverage, SVA. | planned |
 | 5 | Characterisation: BER sweeps, latency, throughput, Fmax, correction-strength vs. area. | planned |
@@ -68,6 +68,51 @@ Phase 2 deliverable.
 
 ---
 
+## Phase 2 progress — AXI4-Lite ECC controller
+
+Built incrementally, one sub-phase at a time. Spec and register map:
+[`docs/phase2_register_map.md`](docs/phase2_register_map.md).
+
+| sub-phase | what it adds | status |
+|---|---|---|
+| 2a | Specification and register map; the RMW and UE-recovery analysis. | complete |
+| 2b | Generic AXI4-Lite slave + register file, with concurrent-access SVA. | complete |
+| 2c | Codeword RAM + datapath FSM driving the Phase 1 core; the data window becomes real protected memory. | complete |
+| 2d | Software-visible error injection through the `INJ_*` registers. | planned |
+| 2e | Counter / status / interrupt verification campaign. | planned |
+| 2f | Artix-7 synthesis: real Fmax and LUT/FF, wrapper and ECC core. | planned |
+| 2g | Consolidated Phase 2 report. | planned |
+
+### Results so far
+
+| metric | result |
+|---|---|
+| AXI slave + register checks (2b) | **190**, 0 failed, 0 SVA violations |
+| ECC datapath checks (2c) | **2444**, 0 failed, 0 SVA violations |
+| Total Phase 2 RTL checks | **2634**, 0 failures |
+| Grand total with Phase 1 | **108775** checks, 0 failures |
+| Read latency | 2 datapath cycles (read-then-decode) |
+| Write latency (RMW) | 3 datapath cycles — the ECC partial-write penalty |
+| Staged write latency | 1 datapath cycle (no read, UE-recovery path) |
+
+The 32-bit bus cannot update a 64-bit protected granule in place, so every
+ordinary data-window write is a **read-modify-write**: read the codeword,
+decode it, merge the new bytes under `WSTRB`, re-encode, store. On an
+uncorrectable error the RMW **aborts** with `SLVERR` and leaves the RAM
+untouched — re-encoding failed-decode data would mint a valid codeword full of
+garbage. A uncorrectable word is recovered instead by a **staged write**
+(`WDATA_LO`, `WDATA_HI`, `WR_COMMIT`), which has all 64 bits in hand and stores
+with no read.
+
+The 2c datapath is verified against an **independent** column-XOR reference
+encoder — a different formulation from the RTL's row-mask XOR trees — covering
+all 72 single-bit correction positions, double-bit detection, RMW abort, UE
+recovery, detect-only mode, the interrupt path, and a full 256-word sweep.
+
+Area and Fmax are still **not** measured; synthesis is sub-phase 2f.
+
+---
+
 ## Why Hsiao rather than extended Hamming
 
 Both give `d_min = 4`. Hsiao's construction requires every column of the
@@ -93,10 +138,12 @@ rtl/      synthesisable SystemVerilog
           secded_encoder.sv    combinational encoder
           secded_decoder.sv    combinational decoder: syndrome, locate, classify, correct
           axil_slave.sv        generic AXI4-Lite front end -> request/response
-          ecc_axil_ctrl.sv     address decode + register file (ECC datapath in 2c)
+          ecc_ram.sv           single-port 72x256 codeword RAM, 1-cycle read
+          ecc_axil_ctrl.sv     register file + ECC datapath FSM (encode/RMW/decode)
 tb/       self-checking testbenches
           tb_secded.sv         golden-model replay + exhaustive error injection
           tb_axil_regs.sv      AXI4-Lite protocol SVA + register directed tests
+          tb_ecc_axil.sv       ECC datapath vs. independent reference encoder
           vectors/             generated test vectors
 model/    Python golden reference - the source of truth
           hsiao.py             the code itself, with the theory in the docstring
@@ -106,6 +153,7 @@ model/    Python golden reference - the source of truth
 sim/      run scripts
           run_xsim.sh          compile + run under Vivado XSim
 docs/     phase1_secded.md     design rationale and coding theory
+          phase2_register_map.md  AXI4-Lite spec, register map, RMW analysis
           h_matrix.md          human-readable H (GENERATED)
           results/             per-phase reports and raw logs
 ```
@@ -148,7 +196,8 @@ bash sim/run_xsim.sh all
 ```
 
 Individual targets: `secded` for the Phase 1 core, `axil` for the Phase 2b bus
-interface. Override the Vivado location if yours differs:
+interface, `ecc` for the Phase 2c ECC datapath. Override the Vivado location if
+yours differs:
 
 ```bash
 VIVADO_HOME=/c/Xilinx/2025.1/Vivado bash sim/run_xsim.sh all

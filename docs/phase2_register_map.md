@@ -426,3 +426,115 @@ flop on the **posedge**, so the BFM evaluates exactly the value the DUT saw at
 the edge. A BFM may only test READY off-edge if READY cannot change before the
 clock edge -- and that is a property of the particular slave, not something a
 reusable BFM should ever assume.
+
+---
+
+## 9. Phase 2c notes
+
+Phase 2c is the phase where the controller stops being a register file and
+becomes an actual ECC memory. It adds the codeword RAM (`rtl/ecc_ram.sv`) and
+the datapath FSM (`rtl/ecc_axil_ctrl.sv`) that drives the Phase 1
+encoder/decoder, so the `0x800`-`0xFFF` window is now real protected storage
+rather than the tied-off aperture it was in 2b.
+
+### The datapath, as a three-state FSM
+
+Every data-window access runs through a small FSM, `D_IDLE -> D_DECODE ->
+D_ENCODE`, because the RAM has one cycle of read latency and the
+encoder/decoder are purely combinational. The states exist to give the RAM read
+its cycle and to sequence the read-modify-write.
+
+```
+read (or RMW first half):
+  D_IDLE   : assert ram_en, ram_addr = word index         (launch the read)
+  D_DECODE : ram_rdata is valid; decode it.
+             a plain read retires here (returns corrected or raw data);
+             an RMW continues to D_ENCODE;
+             a UE on an RMW aborts here (SLVERR, RAM untouched).
+  D_ENCODE : encode the merged 64-bit data, write the codeword back.
+```
+
+A read is two datapath cycles (`D_IDLE` launches, `D_DECODE` retires). An RMW
+is three (`D_IDLE`, `D_DECODE`, `D_ENCODE`). A staged `WR_COMMIT` write is one:
+it has all 64 data bits already, so it skips `D_IDLE`/`D_DECODE` entirely,
+encodes combinationally and stores in a single cycle.
+
+### Why the read always decodes, even in detect-only mode
+
+`rmw_base_q` -- the 64 bits an RMW merges the new bytes into -- is **always**
+loaded from the *corrected* decoder output, regardless of `CTRL.CORR_EN`.
+`CORR_EN` only controls what a plain **read** returns to the bus. This is
+deliberate: a merge is about to re-encode the word, and merging into
+known-corrupt data would write a wrong codeword. Detect-only mode is a
+reporting policy for reads, not a licence to propagate a corrupted word through
+a write. So reads honour `CORR_EN`; the RMW merge never does.
+
+### Events are sampled in D_DECODE, once
+
+`CE_COUNT`, `UE_COUNT`, the sticky bits and the last-error capture are all
+driven from a single `ce_event`/`ue_event` pulse that is only true in
+`D_DECODE`. They cannot fire in `D_IDLE` (nothing has been read yet) or in
+`D_ENCODE` (that is a write, it reads nothing). A read and the read half of an
+RMW both pass through `D_DECODE` exactly once, so one access produces at most
+one counted event -- no double counting on the RMW's two RAM accesses.
+
+### UE recovery, concretely
+
+A word with an uncorrectable error cannot be repaired by writing to it through
+the normal path: every such write is an RMW, the RMW read fails to decode, and
+it aborts. The staged write is the escape. Software does:
+
+```
+write WDATA_LO  = new low 32 bits
+write WDATA_HI  = new high 32 bits
+write WR_COMMIT = word index
+```
+
+`WR_COMMIT` encodes `{WDATA_HI, WDATA_LO}` and stores the result with no read,
+so the old uncorrectable codeword is simply overwritten with a fresh valid one.
+Test 8 in `tb_ecc_axil.sv` drives exactly this: corrupt a word to a UE, confirm
+reads SLVERR, then recover it with a staged write and confirm it decodes clean.
+
+### What 2c verifies, and how
+
+`tb/tb_ecc_axil.sv` (2444 checks, 0 SVA violations) checks the datapath against
+an **independent** reference encoder -- a plain column-XOR over `H_COL`, which
+is a different formulation from the RTL's elaboration-time row-mask XOR trees,
+so a shared bug in the construction cannot hide. Corruption is injected through
+the back door (`dut.u_ram.mem[]`), not through the `INJ_*` registers; verifying
+the register-driven injection path against this same behaviour is Phase 2d's
+job, kept separate so 2c does not assume the thing 2d is meant to prove.
+
+Coverage: clean power-up reads (all-zeros is a valid codeword, so no spurious
+errors), staged full-word writes with `RAM == encode(d)`, RMW half-preservation
+and WSTRB byte lanes, **all 72 single-bit positions** corrected with an exact
+`ERR_SYND` check, double-bit detection raising SLVERR and `UE_COUNT`, RMW abort
+leaving the RAM intact, UE recovery by staged write, detect-only mode, the full
+interrupt path (level, mask, W1C), `EN` gating, `WR_COMMIT` bounds, a 256-word
+sweep, and exact latency deltas.
+
+### Measured latency
+
+| operation | end-to-end (bus master) | datapath only |
+|---|---|---|
+| data read | 5 cycles | 2 cycles |
+| data write (RMW) | 6 cycles | 3 cycles |
+| staged commit write | 4 cycles | 1 cycle |
+
+The end-to-end figures include the AXI handshake and the testbench's own fixed
+~3-cycle stepping; those are not the datapath cost. What is attributable to the
+ECC logic is the **differences**, which the testbench asserts exactly: read -
+staged == 1 (the read latency), RMW - read == 1 (the re-encode write). The
+read-to-write gap is the ECC partial-write penalty made measurable.
+
+### The debugging story worth keeping
+
+The 2c testbench first failed with `CE_COUNT = 1` after a "clean" 256-word
+sweep. The cause was not in the design and not in the sweep: test 12 was
+missing a `clear_counters()`, so it was counting a corrected error test 10 had
+deliberately left behind. The diagnostic that was supposed to localise it read
+`ERR_ADDR`/`ERR_SYND` unconditionally and pointed confidently at the stale
+word-40 error from three tests earlier. That is exactly the trap the sticky-bit
+rule in section 5 exists to prevent: last-error registers are only meaningful
+while a sticky bit is set, and a tool that ignores that rule invents errors.
+Both the missing clear and the unconditional diagnostic are fixed.
