@@ -31,7 +31,7 @@ this repo is ultimately about that distinction.
 | phase | architecture | status |
 |---|---|---|
 | **1** | **Hsiao SEC-DED (72,64)** — correct 1 bit, detect 2. DRAM-class. | **complete** |
-| 2 | AXI4-Lite slave wrapper: register map, error counters, UE interrupt. Artix-7 Fmax + area. | in progress — slave + ECC datapath + injection + Artix-7 synthesis done (**131.6 MHz**, 662 LUT / 265 FF / 1 BRAM); Phase 2 report pending |
+| **2** | **AXI4-Lite slave wrapper: register map, error counters, UE interrupt. Artix-7 Fmax + area.** | **complete** — 131.6 MHz, 662 LUT / 265 FF / 1 BRAM; [report](docs/results/phase2_report.md) |
 | 3 | BCH multi-bit corrector — GF(2^m), syndromes, Berlekamp-Massey, Chien search. `t=2`, `t=4`. | planned |
 | 4 | UVM environment: constrained-random data and error injection, scoreboard, functional coverage, SVA. | planned |
 | 5 | Characterisation: BER sweeps, latency, throughput, Fmax, correction-strength vs. area. | planned |
@@ -74,8 +74,9 @@ section below.
 
 ## Phase 2 progress — AXI4-Lite ECC controller
 
-Built incrementally, one sub-phase at a time. Spec and register map:
-[`docs/phase2_register_map.md`](docs/phase2_register_map.md).
+Built incrementally, one sub-phase at a time, and now **complete**.
+Consolidated report: [`docs/results/phase2_report.md`](docs/results/phase2_report.md).
+Spec and register map: [`docs/phase2_register_map.md`](docs/phase2_register_map.md).
 
 | sub-phase | what it adds | status |
 |---|---|---|
@@ -85,7 +86,7 @@ Built incrementally, one sub-phase at a time. Spec and register map:
 | 2d | Software-visible error injection through the `INJ_*` registers, plus the counter / status / interrupt verification campaign. | complete |
 | 2e | (folded into 2d — the interrupt and counter paths were live from 2c, so they are verified alongside injection.) | done |
 | 2f | Artix-7 synthesis: real Fmax and LUT/FF, wrapper and ECC core. | complete — [report](docs/results/phase2f_synthesis.md) |
-| 2g | Consolidated Phase 2 report. | planned |
+| 2g | Consolidated Phase 2 report. | complete — [report](docs/results/phase2_report.md) |
 
 ### Results so far
 
