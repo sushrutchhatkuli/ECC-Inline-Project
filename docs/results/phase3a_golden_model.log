@@ -1,0 +1,20 @@
+======================================================================
+test_bch -- GF(2^7), p(x)=0x89, 127 nonzero elements
+======================================================================
+
+1. Field tables and primitivity
+
+2. Field axioms (commutative field, characteristic 2)
+
+3. Minimal polynomials
+
+4. Generator polynomial
+
+5. Systematic encoder
+    t=2: BCH(78,64) r=14 parity bits, tested 3014 messages
+    t=4: BCH(92,64) r=28 parity bits, tested 3014 messages
+
+======================================================================
+SUMMARY: 57 checks run, 0 failed
+======================================================================
+*** ALL MODEL CHECKS PASSED ***
